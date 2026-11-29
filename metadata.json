@@ -1,0 +1,6 @@
+{
+  "name": "The Loom of Impressions",
+  "description": "An interactive textile loom and Reader that weaves deterministic cloth from App Store privacy labels across a week of everyday app use.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

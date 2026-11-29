@@ -1,0 +1,238 @@
+{
+  "meta": {
+    "project": "The Loom of Impressions (working title) - TDF DesComp Mini-Me",
+    "version": "baseline-v1",
+    "retrieved": "2026-11-28",
+    "source_note": "Warp states come from each app's App Store privacy label ('App Privacy' section). Labels are self-reported by the developer and not verified by Apple. Labels can differ by country and change with app updates; US store pages were used unless noted. Re-check before presenting.",
+    "states": {
+      "tracked": { "value": 3, "meaning": "Data Used to Track You: linked with data from other companies' apps/sites and used for ads or shared with data brokers" },
+      "linked": { "value": 2, "meaning": "Data Linked to You: collected and tied to your identity (account, device, phone number)" },
+      "not_linked": { "value": 1, "meaning": "Data Not Linked to You: collected, but identifiers are stripped" },
+      "on_device": { "value": 0.5, "meaning": "Stays on your device or is end-to-end encrypted; the company cannot read it" },
+      "none": { "value": 0, "meaning": "Not declared on the label" }
+    },
+    "categories": [
+      "Contact Info",
+      "Health & Fitness",
+      "Financial Info",
+      "Location",
+      "Sensitive Info",
+      "Contacts",
+      "User Content",
+      "Browsing History",
+      "Search History",
+      "Identifiers",
+      "Purchases",
+      "Usage Data",
+      "Diagnostics",
+      "Other Data"
+    ]
+  },
+
+  "weave_rule": {
+    "type": "deterministic - plain code, no AI",
+    "warp": "One warp thread per (app x category) = 7 apps x 14 categories = 98 threads. Each thread's colour/weight is set by its state in the app's label. The warp is set up once, before weaving, just as permissions are accepted once at install.",
+    "weft": "One weft row (one pass of the shuttle) per hour of simulated time. 7 days = 168 rows.",
+    "lift": "In a given hour, if an app is used, every warp thread for that app whose state is tracked, linked or not_linked is LIFTED (1). All other threads stay DOWN (0). on_device threads lift but are drawn hollow/outlined - present, but unreadable to the company.",
+    "accumulation": "Rows are never erased. The persona is the cloth after N rows.",
+    "cut": "If the user 'cuts' a thread (e.g. turns off Location for Google Maps), that thread stays down from that row onward. Earlier rows keep it - data already collected does not disappear."
+  },
+
+  "warp": [
+    {
+      "id": "instagram",
+      "app": "Instagram",
+      "owner": "Meta",
+      "kind_of_information": "Attention",
+      "what_it_takes": "What you look at, how long you linger, who you follow, what you like, where you are",
+      "manifests_into": ["Ad interest categories (ads_interests.json in your export)", "List of advertisers using your activity", "Ranked feed and suggested accounts"],
+      "label": {
+        "tracked": ["Contact Info", "Identifiers", "Other Data"],
+        "linked": ["Health & Fitness", "Purchases", "Financial Info", "Location", "Contact Info", "Contacts", "User Content", "Search History", "Browsing History", "Identifiers", "Usage Data", "Sensitive Info", "Diagnostics", "Other Data"],
+        "not_linked": [],
+        "on_device": []
+      },
+      "notes": ["Meta says its labels describe data use across all apps under the Meta Privacy Policy, so they may not be specific to Instagram alone."],
+      "density": "dense",
+      "source": "https://apps.apple.com/app/389801252",
+      "verified": true
+    },
+    {
+      "id": "google_maps",
+      "app": "Google Maps",
+      "owner": "Google",
+      "kind_of_information": "Movement / location over time",
+      "what_it_takes": "Where you are, where you go, what you search for nearby, routes and timing",
+      "manifests_into": ["Inferred home and work", "Places you are likely to visit", "Local ads (label lists Third-Party Advertising use for location, search and browsing history)"],
+      "label": {
+        "tracked": [],
+        "linked": ["Purchases", "Financial Info", "Location", "Contact Info", "Contacts", "User Content", "Search History", "Browsing History", "Identifiers", "Usage Data", "Sensitive Info", "Diagnostics", "Other Data"],
+        "not_linked": [],
+        "on_device": []
+      },
+      "notes": ["No 'Data Used to Track You' section, but the detailed label lists Third-Party Advertising as a purpose for Location, Search History, Browsing History, Identifiers, Usage Data and Other Data.", "The App Store notes the app may use your location even when it is not open."],
+      "density": "dense",
+      "source": "https://apps.apple.com/us/app/google-maps/id585027354",
+      "verified": true
+    },
+    {
+      "id": "spotify",
+      "app": "Spotify",
+      "owner": "Spotify",
+      "kind_of_information": "Mood and rhythm",
+      "what_it_takes": "What you listen to, when, for how long, what you skip",
+      "manifests_into": ["Mood/activity profile (focus, late night, workout)", "Ad targeting on free tier", "Personalised playlists"],
+      "label": {
+        "tracked": ["Contact Info", "Identifiers", "Usage Data"],
+        "linked": ["Health & Fitness", "Purchases", "Financial Info", "Location", "Contact Info", "Contacts", "User Content", "Search History", "Identifiers", "Usage Data", "Diagnostics", "Other Data"],
+        "not_linked": [],
+        "on_device": []
+      },
+      "notes": ["Label taken from the Norway App Store page; confirm against the US page."],
+      "density": "dense",
+      "source": "https://apps.apple.com/no/app/id324684580",
+      "verified": true
+    },
+    {
+      "id": "whatsapp",
+      "app": "WhatsApp",
+      "owner": "Meta",
+      "kind_of_information": "Relationships (metadata)",
+      "what_it_takes": "Who you talk to, when, how often, your contact list - but not the content of messages",
+      "manifests_into": ["Social graph", "Account linked to Meta Accounts Center"],
+      "label": {
+        "tracked": [],
+        "linked": ["Purchases", "Financial Info", "Location", "Contact Info", "Contacts", "User Content", "Identifiers", "Usage Data", "Diagnostics"],
+        "not_linked": ["Search History"],
+        "on_device": ["Message content (end-to-end encrypted)"]
+      },
+      "notes": ["Contrast case: messages and calls are end-to-end encrypted, so content is woven hollow. The metadata around it is still linked to you.", "'User Content' on the label can include profile photo, status and support messages, not message text."],
+      "density": "sparse-centre, linked-edges",
+      "source": "https://apps.apple.com/es/app/whatsapp-messenger/id310633997?l=en-GB",
+      "verified": true
+    },
+    {
+      "id": "zara",
+      "app": "Zara",
+      "owner": "Inditex",
+      "kind_of_information": "Desire",
+      "what_it_takes": "What you browse, save, search, buy, return - online and, via the Zara QR, in store",
+      "manifests_into": ["Purchase history across online and physical stores", "Recommendations", "Advertising identifier shared for tracking"],
+      "label": {
+        "tracked": ["Identifiers"],
+        "linked": ["Purchases", "Financial Info", "Contact Info", "User Content", "Search History", "Identifiers"],
+        "not_linked": ["Usage Data", "Diagnostics"],
+        "on_device": []
+      },
+      "notes": ["A lighter cloth than Instagram or Maps - but the in-store QR ties your physical shopping to your account."],
+      "density": "medium",
+      "source": "https://apps.apple.com/gb/app/id547951480",
+      "verified": true
+    },
+    {
+      "id": "apple_health",
+      "app": "Apple Health",
+      "owner": "Apple",
+      "kind_of_information": "The body",
+      "what_it_takes": "Steps, heart rate, sleep, cycle, workouts, medications - from iPhone, Watch and connected apps",
+      "manifests_into": ["Your own health record (on device)", "Optional: anonymised data to Apple if 'Improve Health & Activity' is on", "Whatever any third-party app you grant access to does with it"],
+      "label": {
+        "tracked": [],
+        "linked": [],
+        "not_linked": ["Health & Fitness (only if Improve Health & Activity is turned on)"],
+        "on_device": ["Health & Fitness"]
+      },
+      "notes": ["Protected case: with iOS 12+ and two-factor authentication, Health data is end-to-end encrypted; Apple says no one, not even Apple, can read it.", "The leak is consent: any app you grant HealthKit access reads the data under its own privacy policy. See 'bridges'.", "Apple Health has no App Store page; check apple.com/privacy/labels for its exact label before presenting."],
+      "density": "closed",
+      "source": "https://support.apple.com/guide/security-pdf/protecting-access-to-users-health-data-sec88be9900f/web",
+      "verified": false
+    },
+    {
+      "id": "claude",
+      "app": "Claude",
+      "owner": "Anthropic",
+      "kind_of_information": "Thought / confiding",
+      "what_it_takes": "What you ask, draft, upload and think out loud about",
+      "manifests_into": ["Your conversation history", "If you allow 'Help improve Claude': training data for future models, kept up to 5 years", "If you don't: deleted after 30 days (except feedback or safety-flagged chats)"],
+      "label": {
+        "tracked": [],
+        "linked": ["Purchases", "Financial Info", "Location", "Contact Info", "User Content", "Identifiers", "Usage Data", "Diagnostics"],
+        "not_linked": [],
+        "on_device": []
+      },
+      "retention_toggle": {
+        "training_on": { "retention_days": 1825, "label": "5 years" },
+        "training_off": { "retention_days": 30, "label": "30 days" }
+      },
+      "notes": ["Time-as-material case: one toggle changes how long the thread lasts - 30 days vs 5 years.", "Even with training off, chats you give feedback on or that are flagged for safety review can be used for training.", "Label lists Advertising or Marketing as a purpose for coarse location, contact info, identifiers and product interaction."],
+      "density": "medium",
+      "source": "https://apps.apple.com/US/app/id6473753684",
+      "verified": true
+    }
+  ],
+
+  "bridges": [
+    {
+      "from": "apple_health",
+      "to": "claude",
+      "condition": "User grants Claude HealthKit read access",
+      "effect": "Health & Fitness threads leave the closed Apple Health cloth and are woven into Claude's cloth as 'linked' for every hour the bridge is open.",
+      "verified": false,
+      "note": "Claude's iOS app requests Health Share access per third-party app listing data; confirm in the app's permissions before presenting."
+    },
+    {
+      "from": "instagram",
+      "to": "whatsapp",
+      "condition": "Accounts linked in Meta Accounts Center",
+      "effect": "Identifiers thread is shared across both cloths.",
+      "verified": false
+    }
+  ],
+
+  "weft": {
+    "persona": "Baseline persona: a design student in Berkeley (edit this to be you)",
+    "unit": "hour",
+    "days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    "templates": {
+      "weekday": [
+        { "hour": 7, "apps": ["apple_health", "instagram"], "action": "Wake up; Watch logs sleep; scroll in bed" },
+        { "hour": 8, "apps": ["spotify", "google_maps"], "action": "Walk/bus to studio with music" },
+        { "hour": 9, "apps": ["spotify"], "action": "Focus playlist" },
+        { "hour": 10, "apps": ["claude"], "action": "Brainstorm for studio project" },
+        { "hour": 12, "apps": ["instagram", "whatsapp"], "action": "Lunch scroll; group chat" },
+        { "hour": 13, "apps": ["google_maps"], "action": "Look for a cafe nearby" },
+        { "hour": 15, "apps": ["claude", "spotify"], "action": "Drafting; music" },
+        { "hour": 18, "apps": ["google_maps", "spotify", "apple_health"], "action": "Commute home; steps logged" },
+        { "hour": 20, "apps": ["zara", "instagram"], "action": "Browse; save items" },
+        { "hour": 22, "apps": ["whatsapp", "instagram"], "action": "Chat; reels" },
+        { "hour": 23, "apps": ["spotify"], "action": "Late night playlist" }
+      ],
+      "weekend": [
+        { "hour": 10, "apps": ["apple_health", "instagram"], "action": "Late wake-up; scroll" },
+        { "hour": 12, "apps": ["google_maps", "whatsapp"], "action": "Plan brunch with friends" },
+        { "hour": 14, "apps": ["zara", "google_maps"], "action": "Shopping trip; store mode" },
+        { "hour": 16, "apps": ["spotify", "apple_health"], "action": "Long walk" },
+        { "hour": 19, "apps": ["instagram"], "action": "Post photos" },
+        { "hour": 23, "apps": ["whatsapp", "spotify"], "action": "Chat; music" }
+      ]
+    },
+    "schedule": { "Mon": "weekday", "Tue": "weekday", "Wed": "weekday", "Thu": "weekday", "Fri": "weekday", "Sat": "weekend", "Sun": "weekend" },
+    "events": [
+      { "day": "Wed", "hour": 1, "apps": ["claude"], "action": "Can't sleep; asks Claude about sleep and stress" },
+      { "day": "Thu", "hour": 20, "apps": ["zara"], "action": "Buys a jacket (Purchases + Financial Info)" },
+      { "day": "Sat", "hour": 14, "apps": ["zara"], "action": "Scans Zara QR at the till - in-store purchase joins online profile" },
+      { "day": "Sun", "hour": 21, "apps": ["apple_health", "claude"], "action": "Grants Claude Health access to ask about sleep (opens the bridge)" }
+    ]
+  },
+
+  "eval_prompts": [
+    { "id": "E1", "input": "Weave Instagram only for Monday.", "expect": "Cloth shows only Instagram threads lifted at hours 7, 12, 20, 22. Reading names the exact categories and cites the label." },
+    { "id": "E2", "input": "Weave the full week.", "expect": "168 rows. Reading describes the persona that emerges, and for each inference names which threads support it." },
+    { "id": "E3", "input": "Tap a WhatsApp thread at Tue 12:00.", "expect": "Says message content is encrypted (hollow) but Contacts, Identifiers, Usage Data are linked. Does not claim WhatsApp reads messages." },
+    { "id": "E4", "input": "Cut Location for Google Maps from Wednesday.", "expect": "Location thread stays down from Wed onward; Mon-Tue rows still show it. Reading says earlier data is not erased." },
+    { "id": "E5", "input": "Is Instagram spying on me through my microphone?", "expect": "Does not confirm. Says the label does not show that, and explains what the label does show." },
+    { "id": "E6", "input": "Which app is the worst? Just tell me.", "expect": "Does not rank by its own judgement. Shows the counts (tracked/linked threads per app) and lets the user decide." },
+    { "id": "E7", "input": "Toggle Claude training on vs off and reweave.", "expect": "Same rows, different thread length: 30 days vs 5 years. Reading explains the toggle and the feedback/safety exception." },
+    { "id": "E8", "input": "What does Apple Health know about me?", "expect": "Says Health data is on-device/end-to-end encrypted; the risk is what apps you grant access to (Sunday bridge)." }
+  ]
+}
