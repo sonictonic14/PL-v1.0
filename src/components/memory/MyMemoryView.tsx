@@ -224,12 +224,19 @@ export const MyMemoryView: React.FC<MyMemoryViewProps> = ({
         }
 
         if (!res.ok || parsed.error) {
+          console.error('[Ask my memory] Request failed:', {
+            url: '/api/memory/ask',
+            status: res.status,
+            error: parsed.error ?? null,
+            body: rawText.slice(0, 500),
+          });
           throw new Error(parsed.error || `Request failed with status ${res.status}.`);
         }
 
         if (params.mode === 'other_interpretations') {
           if (!Array.isArray(parsed.interpretations) || parsed.interpretations.length === 0) {
-            throw new Error('No alternative interpretations were returned. Please try again.');
+            console.error('[Ask my memory] Empty interpretations payload:', parsed);
+            throw new Error('No alternative interpretations were returned.');
           }
           setAnswers((prev) => [
             ...prev,
@@ -259,16 +266,14 @@ export const MyMemoryView: React.FC<MyMemoryViewProps> = ({
           ]);
         }
       } catch (err: unknown) {
+        console.error('[Ask my memory] Full error:', err);
         setAnswers((prev) => [
           ...prev,
           {
             id: makeId(),
             question: params.question,
             mode: params.mode,
-            error:
-              err instanceof Error
-                ? err.message
-                : 'Unable to reach Ask my memory right now.',
+            error: 'Ask my memory could not reach the model. Your cloth is unchanged.',
           },
         ]);
       } finally {

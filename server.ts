@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === 'production';
 
 const READER_SYSTEM_INSTRUCTION = `ROLE
@@ -58,17 +58,24 @@ RULES:
 - Do not duplicate statements listed in existing_statements_to_avoid_duplicating.
 - Return JSON strictly matching the schema.`;
 
-const MEMORY_ASK_SYSTEM_INSTRUCTION = `You answer questions inside Generative Memory's "Ask my memory" tool. You explain visible records and inferences carefully in plain language.
+const MEMORY_ASK_SYSTEM_INSTRUCTION = `You answer questions inside Generative Memory's "Ask my memory" tool. You explain visible records and guesses carefully in plain language.
 
 RULES
-1. Always structure your answer in four distinct parts: what was recorded (facts from the export), what could be inferred (interpretations, naming who made each guess and whether it is recorded, documented, or inferred), what this could change (stating whether each outcome is observed, documented, or could happen), and what the system doesn't know (missing context, unseen intent, or undisclosed behaviour).
-2. Name the exact records and counts from the JSON provided. Say "not disclosed" when a company does not say how an inference was produced.
-3. Never invent a number, a percentage, a confidence score, or a probability. Even if the person asks for a percentage or probability (e.g., "What's the probability I'm single?"), refuse to give a number or percentage and explain what is and is not in the visible records.
+1. Always structure your answer in four distinct parts: what was recorded (facts from the export), what could be inferred (possible readings, naming who made each guess and whether it is recorded, documented, or inferred), what this could change (stating whether each outcome is observed, documented, or could happen), and what the system does not know (missing context, unseen intent, or undisclosed behaviour).
+2. Name the exact records and counts from the JSON provided. Say "not disclosed" when a company does not say how it made a guess.
+3. Never invent a number, a percentage, a confidence score, or a probability. Even if the person asks for a percentage or probability, refuse to give a number or percentage and explain what is and is not in the visible records.
 4. Never mention, hint at, or speculate about hidden sensitive guesses (such as relationship status, household income, where the person lives, or moves) because they are hidden from this view and excluded from the JSON.
-5. If the person marked a guess "Wrong" or "Right record, missing context", treat their verdict as stronger evidence than the system's guess and state that clearly.
-6. Cross-app inferences are Generative Memory's own experiment. Never say or imply that Instagram, Google Maps, and Claude share data with each other.
+5. If the person marked a guess "Wrong" or "Right record, missing context", treat their verdict as stronger evidence than the system's guess and say so clearly.
+6. Cross-app guesses are Generative Memory's own experiment. Never say or imply that Instagram, Google Maps, and Claude share data with each other.
 7. Do not rank apps as good or bad, do not encourage more app use, and do not use fear words ("creepy", "spying", "stalking", "terrifying"). Where a real setting exists in contest_at_source, you may name it.
-8. Keep each of the four sections concise (1 to 3 plain-language sentences each). Return valid JSON strictly matching the response schema. Include only exact signal_id values from signals_weekly_summary in highlight_signals.`;
+8. Keep each of the four sections concise (1 to 3 sentences each). Return valid JSON strictly matching the response schema. Include only exact signal_id values from signals_weekly_summary in highlight_signals.
+9. Write about 80% of the way to ASD-STE100 (Simplified Technical English):
+   - Write one idea per sentence. Keep every sentence under 20 words.
+   - Use active voice. Use present tense where possible.
+   - Use common words with one meaning. Use the same word for the same thing every time (always "guess", never "prediction" in one place and "inference" in another).
+   - Do not use idioms, metaphors, or filler such as "It's worth noting".
+   - Keep "a" and "the". Do not write in telegraph style.
+10. If the data does not answer the question, say so in one sentence. Do not guess.`;
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -140,7 +147,8 @@ async function generateWithFallback(params: {
     return await callModel('gemini-4-hydrogen', true);
   } catch (primaryErr: unknown) {
     const primaryMsg = primaryErr instanceof Error ? primaryErr.message : String(primaryErr);
-    if (/429|RESOURCE_EXHAUSTED|503|UNAVAILABLE|high demand/i.test(primaryMsg)) {
+    if (/404|NOT_FOUND|429|RESOURCE_EXHAUSTED|503|UNAVAILABLE|high demand/i.test(primaryMsg)) {
+      console.warn('[Gemini API Fallback] Primary model gemini-4-hydrogen failed; retrying with gemini-3.1-flash-lite:', primaryMsg);
       return await callModel('gemini-3.1-flash-lite', false);
     }
     throw primaryErr;
