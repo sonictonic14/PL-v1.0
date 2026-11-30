@@ -1,6 +1,6 @@
 import React from 'react';
-import { ExternalLink, Scissors } from 'lucide-react';
 import type { ClothState, LoomBaseline, ThreadState } from '../loom/types';
+import { APP_COLORS, getOrderedWarp } from '../loom/engine';
 
 interface WarpLabelsViewProps {
   baseline: LoomBaseline;
@@ -9,32 +9,12 @@ interface WarpLabelsViewProps {
   onStageCutFromCatalog: (appId: string, category: string) => void;
 }
 
-const CELL_STYLES: Record<ThreadState, { label: string; short: string; className: string }> = {
-  tracked: {
-    label: 'Tracked',
-    short: 'T',
-    className: 'bg-[#9E2A2B] text-white font-medium',
-  },
-  linked: {
-    label: 'Linked',
-    short: 'L',
-    className: 'bg-[#1E3A5F] text-white font-medium',
-  },
-  not_linked: {
-    label: 'Not linked',
-    short: 'NL',
-    className: 'bg-[#64748B]/20 text-[#334155]',
-  },
-  on_device: {
-    label: 'On device',
-    short: 'OD',
-    className: 'border border-[#2D6A4F] bg-[#FBFBF8] text-[#2D6A4F] font-medium',
-  },
-  none: {
-    label: '—',
-    short: '—',
-    className: 'text-[#C7C1B5]',
-  },
+const STATE_LABELS: Record<ThreadState, string> = {
+  tracked: 'Tracked',
+  linked: 'Linked',
+  not_linked: 'Not linked',
+  on_device: 'On device',
+  none: '—',
 };
 
 export const WarpLabelsView: React.FC<WarpLabelsViewProps> = ({
@@ -43,70 +23,70 @@ export const WarpLabelsView: React.FC<WarpLabelsViewProps> = ({
   currentRow,
   onStageCutFromCatalog,
 }) => {
+  const orderedWarp = getOrderedWarp(baseline);
+
   return (
-    <section className="space-y-8">
-      {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#DCD8CE] pb-5">
-        <div className="max-w-2xl space-y-2">
-          <h1 className="font-serif text-3xl font-semibold tracking-tight text-[#1A1917]">
-            Warp Labels &amp; Thread Counts
-          </h1>
-          <p className="text-sm leading-relaxed text-[#64615B]">
-            {baseline.meta.source_note}
-          </p>
-        </div>
-        <div className="font-mono text-xs tabular-nums text-[#64615B]">
-          7 apps · 14 categories · 98 warp threads · Retrieved {baseline.meta.retrieved}
-        </div>
+    <section className="space-y-12 text-black">
+      <div className="space-y-3 max-w-2xl">
+        <h2 className="text-2xl font-bold text-black">Warp Labels and Thread Counts</h2>
+        <p className="text-sm leading-relaxed text-black">
+          The table below lists all seven apps in cloth order across the fourteen App Store privacy label categories retrieved on {baseline.meta.retrieved}.
+        </p>
       </div>
 
-      {/* Per-App Summary Counts (exact non-ranking breakdown) */}
-      <div className="overflow-x-auto border border-[#DCD8CE] bg-white">
+      {/* Per-App Summary Counts */}
+      <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left text-xs">
           <thead>
-            <tr className="border-b border-[#DCD8CE] bg-[#F4F2EC] text-[#64615B]">
-              <th className="px-4 py-3 font-medium">App</th>
-              <th className="px-4 py-3 font-medium">Kind of information</th>
-              <th className="px-4 py-3 font-medium text-right font-mono">Tracked</th>
-              <th className="px-4 py-3 font-medium text-right font-mono">Linked</th>
-              <th className="px-4 py-3 font-medium text-right font-mono">Not linked</th>
-              <th className="px-4 py-3 font-medium">On device / encrypted</th>
-              <th className="px-4 py-3 font-medium text-right font-mono">Woven lifts</th>
-              <th className="px-4 py-3 font-medium">Label source</th>
+            <tr className="text-black">
+              <th className="py-3 pr-4 font-bold">App</th>
+              <th className="py-3 pr-4 font-bold">Information type</th>
+              <th className="py-3 pr-4 font-bold text-right">Tracked</th>
+              <th className="py-3 pr-4 font-bold text-right">Linked</th>
+              <th className="py-3 pr-4 font-bold text-right">Not linked</th>
+              <th className="py-3 pr-4 font-bold">On device or encrypted</th>
+              <th className="py-3 pr-4 font-bold text-right">Woven lifts</th>
+              <th className="py-3 font-bold">Source</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#ECEAE4]">
+          <tbody>
             {cloth.summaries.map((s) => (
-              <tr key={s.appId} className="hover:bg-[#FBFBF8]">
-                <td className="px-4 py-3">
-                  <div className="font-medium text-[#1A1917]">{s.appName}</div>
-                  <div className="text-[11px] text-[#64615B]">{s.owner} · {s.density}</div>
+              <tr key={s.appId}>
+                <td className="py-3 pr-4">
+                  <div className="flex items-center gap-2 font-bold text-black">
+                    <span
+                      className="inline-block h-3 w-3 shrink-0"
+                      style={{ backgroundColor: APP_COLORS[s.appId] ?? '#000000' }}
+                      aria-hidden="true"
+                    />
+                    <span>{s.appName}</span>
+                  </div>
+                  <div className="text-black">{s.owner}</div>
                 </td>
-                <td className="px-4 py-3 text-[#4A4741]">{s.kindOfInformation}</td>
-                <td className="px-4 py-3 text-right font-mono tabular-nums text-[#9E2A2B] font-medium">
+                <td className="py-3 pr-4 text-black">{s.kindOfInformation}</td>
+                <td className="py-3 pr-4 text-right tabular-nums font-bold text-black">
                   {s.trackedCategories.length}
                 </td>
-                <td className="px-4 py-3 text-right font-mono tabular-nums text-[#1E3A5F] font-medium">
+                <td className="py-3 pr-4 text-right tabular-nums font-bold text-black">
                   {s.linkedCategories.length}
                 </td>
-                <td className="px-4 py-3 text-right font-mono tabular-nums text-[#64748B]">
+                <td className="py-3 pr-4 text-right tabular-nums font-bold text-black">
                   {s.notLinkedCategories.length}
                 </td>
-                <td className="px-4 py-3 text-[#2D6A4F]">
-                  {s.onDeviceEntries.length > 0 ? s.onDeviceEntries.join(', ') : '—'}
+                <td className="py-3 pr-4 text-black">
+                  {s.onDeviceEntries.length > 0 ? s.onDeviceEntries.join(', ') : 'None declared'}
                 </td>
-                <td className="px-4 py-3 text-right font-mono tabular-nums text-[#1A1917]">
+                <td className="py-3 pr-4 text-right tabular-nums text-black">
                   {s.totalLiftsWoven}
                 </td>
-                <td className="px-4 py-3">
+                <td className="py-3">
                   <a
                     href={s.source}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-[#1E3A5F] underline decoration-[#1E3A5F]/30 underline-offset-2 hover:decoration-[#1E3A5F]"
+                    className="text-black underline underline-offset-4"
                   >
-                    App Store
-                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    App Store label
                   </a>
                 </td>
               </tr>
@@ -115,56 +95,52 @@ export const WarpLabelsView: React.FC<WarpLabelsViewProps> = ({
         </table>
       </div>
 
-      {/* Full 98-Thread Warp Matrix */}
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-serif text-2xl font-semibold text-[#1A1917]">
-            98-Thread Warp Matrix
-          </h2>
-          <span className="text-xs text-[#64615B]">
-            Click any active cell to stage a cut from {currentRow >= 168 ? 'Wed 00:00' : `row ${currentRow}`} onward
-          </span>
+      {/* Full Warp Matrix */}
+      <div className="space-y-6">
+        <div className="space-y-2">
+          <h2 className="text-xl font-bold text-black">Warp Matrix</h2>
+          <p className="text-xs text-black">
+            Select any active cell below to stage a cut from {currentRow >= 168 ? 'Wed 00:00' : `row ${currentRow}`} onward.
+          </p>
         </div>
 
-        <div className="overflow-x-auto border border-[#DCD8CE] bg-white">
+        <div className="overflow-x-auto">
           <table className="w-full border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[#DCD8CE] bg-[#F4F2EC] text-[#64615B]">
-                <th className="px-4 py-2.5 text-left font-medium sticky left-0 bg-[#F4F2EC]">
+              <tr className="text-black">
+                <th className="py-2.5 pr-4 text-left font-bold">
                   Data category
                 </th>
-                {baseline.warp.map((app) => (
-                  <th key={app.id} className="px-3 py-2.5 text-center font-medium whitespace-nowrap">
+                {orderedWarp.map((app) => (
+                  <th key={app.id} className="px-2 py-2.5 text-center font-bold whitespace-nowrap">
                     {app.app}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#ECEAE4]">
+            <tbody>
               {baseline.meta.categories.map((category) => (
-                <tr key={category} className="hover:bg-[#FBFBF8]">
-                  <td className="px-4 py-2 font-medium text-[#1A1917] whitespace-nowrap sticky left-0 bg-white">
+                <tr key={category}>
+                  <td className="py-2 pr-4 font-bold text-black whitespace-nowrap">
                     {category}
                   </td>
-                  {baseline.warp.map((app) => {
+                  {orderedWarp.map((app) => {
                     const thread = cloth.warpThreads.find(
                       (t) => t.appId === app.id && t.category === category,
                     );
                     const state = thread?.state ?? 'none';
-                    const style = CELL_STYLES[state];
                     return (
                       <td key={`${app.id}-${category}`} className="px-2 py-1.5 text-center">
                         {state === 'none' ? (
-                          <span className="font-mono text-[#CBC6BA]">—</span>
+                          <span className="text-black/45">—</span>
                         ) : (
                           <button
                             type="button"
                             onClick={() => onStageCutFromCatalog(app.id, category)}
-                            title={`${app.app} · ${category} (${style.label}) — click to stage a cut`}
-                            className={`inline-flex items-center justify-center gap-1 px-2 py-1 text-[11px] font-mono transition-opacity hover:opacity-85 ${style.className}`}
+                            title={`Stage a cut for ${app.app} ${category}.`}
+                            className="border border-[#141414] bg-[#E6E3DA] px-2 py-1 text-[11px] font-normal text-[#141414] hover:bg-[#141414] hover:text-[#E6E3DA] whitespace-nowrap"
                           >
-                            <span>{style.short}</span>
-                            <Scissors className="h-2.5 w-2.5 opacity-60" aria-hidden="true" />
+                            {STATE_LABELS[state]}
                           </button>
                         )}
                       </td>
@@ -177,17 +153,17 @@ export const WarpLabelsView: React.FC<WarpLabelsViewProps> = ({
         </div>
       </div>
 
-      {/* Curatorial Notes & Bridges */}
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-        <div className="border border-[#DCD8CE] bg-white p-5 space-y-3">
-          <h3 className="font-serif text-xl font-semibold text-[#1A1917]">Label notes</h3>
-          <dl className="space-y-3 text-xs">
-            {baseline.warp.map((app) => (
-              <div key={app.id} className="border-t border-[#ECEAE4] pt-2.5 first:border-t-0 first:pt-0">
-                <dt className="font-medium text-[#1A1917]">
-                  {app.app} <span className="font-normal text-[#64615B]">({app.owner})</span>
+      {/* Label Notes and Bridges */}
+      <div className="grid grid-cols-1 gap-12 md:grid-cols-2">
+        <div className="space-y-6">
+          <h3 className="text-lg font-bold text-black">Label Notes</h3>
+          <dl className="space-y-6 text-xs">
+            {orderedWarp.map((app) => (
+              <div key={app.id}>
+                <dt className="font-bold text-black">
+                  {app.app} ({app.owner})
                 </dt>
-                <dd className="mt-1 text-[#64615B] leading-relaxed">
+                <dd className="mt-1 text-black leading-relaxed">
                   {app.notes.join(' ')}
                 </dd>
               </div>
@@ -195,17 +171,17 @@ export const WarpLabelsView: React.FC<WarpLabelsViewProps> = ({
           </dl>
         </div>
 
-        <div className="border border-[#DCD8CE] bg-white p-5 space-y-3">
-          <h3 className="font-serif text-xl font-semibold text-[#1A1917]">Cross-cloth bridges</h3>
-          <dl className="space-y-4 text-xs">
+        <div className="space-y-6">
+          <h3 className="text-lg font-bold text-black">Cross-Cloth Bridges</h3>
+          <dl className="space-y-6 text-xs">
             {baseline.bridges.map((b, idx) => (
-              <div key={idx} className="border-t border-[#ECEAE4] pt-3 first:border-t-0 first:pt-0 space-y-1">
-                <dt className="font-medium text-[#8C5A2B]">
-                  {b.from.replace('_', ' ')} → {b.to.replace('_', ' ')}
+              <div key={idx} className="space-y-1">
+                <dt className="font-bold text-black">
+                  {b.from.replace('_', ' ')} to {b.to.replace('_', ' ')}
                 </dt>
-                <dd className="text-[#1A1917]">{b.condition}</dd>
-                <dd className="text-[#64615B] leading-relaxed">{b.effect}</dd>
-                {b.note && <dd className="text-[#64615B] italic">{b.note}</dd>}
+                <dd className="text-black">{b.condition}.</dd>
+                <dd className="text-black leading-relaxed">{b.effect}</dd>
+                {b.note && <dd className="text-black leading-relaxed">{b.note}</dd>}
               </div>
             ))}
           </dl>

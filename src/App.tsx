@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Menu, X } from 'lucide-react';
 import type {
   CutRule,
   HealthBridgeMode,
@@ -13,19 +12,28 @@ import type {
 import {
   buildReaderContextPayload,
   computeCloth,
+  DAY_START_HOUR,
+  formatHour12,
   formatRowTime,
+  HOURS_PER_DAY,
   previewCutProposal,
   TOTAL_ROWS,
 } from './loom/engine';
-import { parseUserCommand } from './loom/commands';
+import type { GenerativeMemoryData } from './memory/types';
+import { formatMemoryHourIndex, MEMORY_TOTAL_HOURS } from './memory/engine';
 import { LoomCanvas } from './components/LoomCanvas';
-import { LoomToolbar } from './components/LoomToolbar';
+import type { WeaveScope } from './components/LoomToolbar';
+import { AppsColumn } from './components/AppsColumn';
 import { ReaderFolio } from './components/ReaderFolio';
+import { PatternLegend } from './components/PatternLegend';
 import { WarpLabelsView } from './components/WarpLabelsView';
 import { ScheduleView } from './components/ScheduleView';
 import { PromptsView } from './components/PromptsView';
+import { MyMemoryView } from './components/memory/MyMemoryView';
+import type { InspectorTab } from './components/memory/InspectorPanel';
 
-type ActiveTab = 'loom' | 'labels' | 'schedule' | 'prompts';
+type PrimaryMode = 'my_memory' | 'sample_memory';
+type ActiveTab = 'pattern' | 'labels' | 'schedule' | 'prompts';
 
 function nowClock(): string {
   const d = new Date();
@@ -36,17 +44,32 @@ function makeId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-const OPENING_READER_QUESTION =
-  'Ninety-eight warp threads are tensioned across seven apps, ready for the first pass of the shuttle. Before we weave, which apps or days of the week would you like to see first?';
-
 export default function App() {
+  const [memoryData, setMemoryData] = useState<GenerativeMemoryData | null>(null);
   const [baseline, setBaseline] = useState<LoomBaseline | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>('loom');
-  const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
-  const [wovenRows, setWovenRows] = useState<number>(0);
-  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const isEvalMode = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('eval') === '1';
+  }, []);
+
+  const [primaryMode, setPrimaryMode] = useState<PrimaryMode>('my_memory');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('pattern');
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('inspect');
+  const [isAskOpen, setIsAskOpen] = useState<boolean>(false);
+
+  // My memory auto-weave state (168 rows, 1 row per hour, ~8 seconds)
+  const [myMemoryRunId, setMyMemoryRunId] = useState<number>(0);
+  const [myMemoryWovenRows, setMyMemoryWovenRows] = useState<number>(0);
+  const [isMyMemoryWeaving, setIsMyMemoryWeaving] = useState<boolean>(false);
+
+  // Sample memory state (unchanged from loom_baseline.json)
+  const [scope, setScope] = useState<WeaveScope>('day');
+  const [sampleWeaveRunId, setSampleWeaveRunId] = useState<number>(0);
+  const [wovenRows, setWovenRows] = useState<number>(DAY_START_HOUR);
+  const [isWeaving, setIsWeaving] = useState<boolean>(false);
+
   const [activeAppIds, setActiveAppIds] = useState<string[]>([]);
   const [cuts, setCuts] = useState<CutRule[]>([]);
   const [claudeTraining, setClaudeTraining] = useState<boolean>(false);
@@ -54,69 +77,96 @@ export default function App() {
   const [metaAccountsBridge, setMetaAccountsBridge] = useState<boolean>(false);
   const [healthBridgeMode, setHealthBridgeMode] = useState<HealthBridgeMode>('auto');
   const [customWeft, setCustomWeft] = useState<WeftConfig | null>(null);
-  const [zoomMode, setZoomMode] = useState<'week' | 'close'>('week');
 
   const [selectedThread, setSelectedThread] = useState<SelectedThreadRef | null>(null);
   const [pendingCut, setPendingCut] = useState<PendingCutProposal | null>(null);
-  const [showCutPicker, setShowCutPicker] = useState<boolean>(false);
-  const [sessionHasCitedSelfReported, setSessionHasCitedSelfReported] = useState<boolean>(false);
   const [isReaderLoading, setIsReaderLoading] = useState<boolean>(false);
-  const [messages, setMessages] = useState<ReaderMessage[]>([
-    {
-      id: 'opening-question',
-      role: 'reader',
-      kind: 'greeting',
-      text: OPENING_READER_QUESTION,
-      timestamp: nowClock(),
-    },
-  ]);
+  const [messages, setMessages] = useState<ReaderMessage[]>([]);
 
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
 
-  // Load baseline JSON directly from the attached local asset path
   useEffect(() => {
     let cancelled = false;
-    fetch('/assets/aistudio/loom_baseline_2f237a96.json')
-      .then((res) => {
-        if (!res.ok) throw new Error(`Failed to load baseline JSON (${res.status})`);
+    Promise.all([
+      fetch('/assets/aistudio/generative_memory_361ad388.json').then((res) => {
+        if (!res.ok) throw new Error(`Failed to load generative_memory.json (${res.status}).`);
+        return res.json() as Promise<GenerativeMemoryData>;
+      }),
+      fetch('/assets/aistudio/loom_baseline_2f237a96.json').then((res) => {
+        if (!res.ok) throw new Error(`Failed to load loom_baseline.json (${res.status}).`);
         return res.json() as Promise<LoomBaseline>;
-      })
-      .then((data) => {
+      }),
+    ])
+      .then(([memData, baseData]) => {
         if (cancelled) return;
-        setBaseline(data);
-        setActiveAppIds(data.warp.map((w) => w.id));
-        setCustomWeft(data.weft);
-
-        // Support ?autostart=1 to open directly with a fully woven 168-row cloth
-        const params = new URLSearchParams(window.location.search);
-        if (params.get('autostart') === '1') {
-          setWovenRows(TOTAL_ROWS);
-        }
+        setMemoryData(memData);
+        setBaseline(baseData);
+        setActiveAppIds(baseData.warp.map((w) => w.id));
+        setCustomWeft(baseData.weft);
+        setMyMemoryRunId((n) => n + 1);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        setLoadError(err instanceof Error ? err.message : 'Unable to load loom baseline.');
+        setLoadError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to load data for Generative Memory.',
+        );
       });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  // Shuttle animation loop (deterministic 1-row-per-tick weaving)
+  // My memory auto-weave: 168 rows, one row per hour, ~8 seconds (48ms per row = 8.06s)
   useEffect(() => {
-    if (!isPlaying) return;
+    if (!memoryData || primaryMode !== 'my_memory' || myMemoryRunId === 0) return;
+
+    let current = 0;
+    setMyMemoryWovenRows(0);
+    setIsMyMemoryWeaving(true);
+
     const timer = window.setInterval(() => {
-      setWovenRows((prev) => {
-        if (prev >= TOTAL_ROWS) {
-          setIsPlaying(false);
-          return TOTAL_ROWS;
-        }
-        return prev + 1;
-      });
-    }, 45);
-    return () => window.clearInterval(timer);
-  }, [isPlaying]);
+      current = Math.min(MEMORY_TOTAL_HOURS, current + 1);
+      setMyMemoryWovenRows(current);
+      if (current >= MEMORY_TOTAL_HOURS) {
+        window.clearInterval(timer);
+        setIsMyMemoryWeaving(false);
+      }
+    }, 48);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [memoryData, primaryMode, myMemoryRunId]);
+
+  // Sample memory auto-weave (unchanged: Day 1 hr/0.5s, Week 2 hrs/0.1s)
+  useEffect(() => {
+    if (!baseline || primaryMode !== 'sample_memory' || sampleWeaveRunId === 0) return;
+
+    const startRow = scope === 'day' ? DAY_START_HOUR : 0;
+    const endRow = scope === 'day' ? HOURS_PER_DAY : TOTAL_ROWS;
+    const step = scope === 'day' ? 1 : 2;
+    const intervalMs = scope === 'day' ? 500 : 100;
+
+    let current = startRow;
+    setWovenRows(current);
+    setIsWeaving(true);
+
+    const timer = window.setInterval(() => {
+      current = Math.min(endRow, current + step);
+      setWovenRows(current);
+      if (current >= endRow) {
+        window.clearInterval(timer);
+        setIsWeaving(false);
+      }
+    }, intervalMs);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [baseline, primaryMode, scope, sampleWeaveRunId]);
 
   const weaveOptions: WeaveOptions = useMemo(
     () => ({
@@ -181,7 +231,7 @@ export default function App() {
         options: effectiveOptions,
         selectedThread: effectiveSelected,
         pendingCut: effectivePending,
-        sessionHasCitedSelfReported,
+        sessionHasCitedSelfReported: true,
       });
 
       setIsReaderLoading(true);
@@ -199,18 +249,18 @@ export default function App() {
             })),
           }),
         });
-        const data = (await res.json()) as {
-          text?: string;
-          citedSelfReported?: boolean;
-          error?: string;
-        };
-
-        if (!res.ok || !data.text) {
-          throw new Error(data.error || `Reader request failed (${res.status})`);
+        const rawText = await res.text();
+        let data: { text?: string; error?: string } = {};
+        if (rawText) {
+          try {
+            data = JSON.parse(rawText) as { text?: string; error?: string };
+          } catch {
+            data = {};
+          }
         }
 
-        if (data.citedSelfReported) {
-          setSessionHasCitedSelfReported(true);
+        if (!res.ok || !data.text) {
+          throw new Error(data.error || `The reading request failed with status ${res.status}.`);
         }
 
         setMessages((prev) => [
@@ -218,7 +268,12 @@ export default function App() {
           {
             id: makeId(),
             role: 'reader',
-            kind: params.mode === 'cut_proposal' ? 'cut_proposal' : params.mode === 'thread' ? 'thread' : 'cloth',
+            kind:
+              params.mode === 'cut_proposal'
+                ? 'cut_proposal'
+                : params.mode === 'thread'
+                  ? 'thread'
+                  : 'answer',
             text: data.text!,
             timestamp: nowClock(),
             selectedRef: effectiveSelected ?? undefined,
@@ -227,7 +282,9 @@ export default function App() {
         ]);
       } catch (err: unknown) {
         const errorText =
-          err instanceof Error ? err.message : 'Unable to reach the Reader service.';
+          err instanceof Error
+            ? err.message
+            : 'Unable to reach the reading service right now.';
         setMessages((prev) => [
           ...prev,
           {
@@ -243,76 +300,32 @@ export default function App() {
         setIsReaderLoading(false);
       }
     },
-    [baseline, weaveOptions, selectedThread, pendingCut, sessionHasCitedSelfReported],
+    [baseline, weaveOptions, selectedThread, pendingCut],
   );
 
-  // Handlers
-  const handleTogglePlay = () => {
-    if (wovenRows >= TOTAL_ROWS) {
-      setWovenRows(0);
-      setIsPlaying(true);
+  const handleChangePrimaryMode = (nextMode: PrimaryMode) => {
+    setPrimaryMode(nextMode);
+    if (nextMode === 'my_memory') {
+      setMyMemoryRunId((n) => n + 1);
     } else {
-      setIsPlaying((p) => !p);
+      setIsAskOpen(false);
+      setActiveTab('pattern');
+      setSampleWeaveRunId((n) => n + 1);
     }
   };
 
-  const handleStepHour = () => {
-    setIsPlaying(false);
-    setWovenRows((r) => Math.min(TOTAL_ROWS, r + 1));
-  };
-
-  const handleWeaveFullWeek = () => {
-    if (!baseline) return;
-    setIsPlaying(false);
-    const allIds = baseline.warp.map((w) => w.id);
-    setActiveAppIds(allIds);
-    setWovenRows(TOTAL_ROWS);
+  const handleChangeScope = (nextScope: WeaveScope) => {
     setPendingCut(null);
-    const nextOptions: WeaveOptions = {
-      ...weaveOptions,
-      activeAppIds: allIds,
-      wovenRows: TOTAL_ROWS,
-    };
-    void callReader({
-      mode: 'cloth',
-      userPrompt: 'Weave the full week (168 rows) and read the cloth that emerges.',
-      nextOptions,
-      nextSelected: null,
-      nextPendingCut: null,
-      appendUserBubble: true,
-    });
-  };
-
-  const handleQuickWeaveInstagramMon = () => {
-    if (!baseline) return;
-    setIsPlaying(false);
-    const nextOptions: WeaveOptions = {
-      ...weaveOptions,
-      activeAppIds: ['instagram'],
-      wovenRows: 24,
-    };
-    setActiveAppIds(['instagram']);
-    setWovenRows(24);
-    setPendingCut(null);
-    void callReader({
-      mode: 'cloth',
-      userPrompt: 'Weave Instagram only for Monday.',
-      nextOptions,
-      nextSelected: null,
-      nextPendingCut: null,
-      appendUserBubble: true,
-    });
-  };
-
-  const handleResetLoom = () => {
-    if (!baseline) return;
-    setIsPlaying(false);
-    setWovenRows(0);
-    setActiveAppIds(baseline.warp.map((w) => w.id));
-    setCuts([]);
-    setSelectedThread(null);
-    setPendingCut(null);
-    setShowCutPicker(false);
+    setScope(nextScope);
+    setSampleWeaveRunId((n) => n + 1);
+    if (
+      selectedThread &&
+      (nextScope === 'day'
+        ? selectedThread.row < DAY_START_HOUR || selectedThread.row >= HOURS_PER_DAY
+        : selectedThread.row >= TOTAL_ROWS)
+    ) {
+      setSelectedThread(null);
+    }
   };
 
   const handleToggleApp = (appId: string) => {
@@ -321,59 +334,30 @@ export default function App() {
     );
   };
 
-  const handleSelectAllApps = () => {
-    if (!baseline) return;
-    setActiveAppIds(baseline.warp.map((w) => w.id));
-  };
-
   const handleSelectThread = (ref: SelectedThreadRef) => {
     if (!baseline) return;
     setSelectedThread(ref);
-    const ensuredRows = Math.max(wovenRows, ref.row + 1);
-    const nextOptions: WeaveOptions = {
-      ...weaveOptions,
-      wovenRows: ensuredRows,
-    };
-    if (ensuredRows !== wovenRows) {
-      setWovenRows(ensuredRows);
-    }
     const appName = baseline.warp.find((w) => w.id === ref.appId)?.app ?? ref.appId;
     const timeLabel = formatRowTime(ref.row, baseline.weft.days).timeLabel;
     void callReader({
       mode: 'thread',
-      userPrompt: `Inspect ${appName} · ${ref.category} at ${timeLabel}.`,
-      nextOptions,
+      userPrompt: `Read the ${appName} ${ref.category} thread at ${timeLabel}.`,
       nextSelected: ref,
-      appendUserBubble: true,
+      appendUserBubble: false,
     });
   };
 
-  const handleStageCut = (appId: string, category: string, fromRow: number, customPrompt?: string) => {
-    if (!baseline) return;
-    setIsPlaying(false);
-    setShowCutPicker(false);
-    const ensuredRows = Math.max(wovenRows, TOTAL_ROWS);
-    const nextOptions: WeaveOptions = {
-      ...weaveOptions,
-      wovenRows: ensuredRows,
-      activeAppIds: activeAppIds.includes(appId) ? activeAppIds : [...activeAppIds, appId],
-    };
-    if (ensuredRows !== wovenRows) setWovenRows(ensuredRows);
-    if (!activeAppIds.includes(appId)) setActiveAppIds(nextOptions.activeAppIds);
-
-    const previewCloth = computeCloth(baseline, nextOptions);
-    const proposal = previewCutProposal(baseline, previewCloth, appId, category, fromRow);
+  const handleStageCut = (appId: string, category: string, fromRow: number) => {
+    if (!baseline || !cloth) return;
+    const proposal = previewCutProposal(baseline, cloth, appId, category, fromRow);
     setPendingCut(proposal);
-    setActiveTab('loom');
+    setActiveTab('pattern');
 
     void callReader({
       mode: 'cut_proposal',
-      userPrompt:
-        customPrompt ??
-        `Cut ${category} for ${proposal.appName} from ${proposal.fromTimeLabel}.`,
-      nextOptions,
+      userPrompt: `Explain what cutting ${category} for ${proposal.appName} from ${proposal.fromTimeLabel} will and will not change.`,
       nextPendingCut: proposal,
-      appendUserBubble: true,
+      appendUserBubble: false,
     });
   };
 
@@ -396,10 +380,10 @@ export default function App() {
 
     void callReader({
       mode: 'cut_confirmed',
-      userPrompt: `Confirmed: cut ${confirmed.category} for ${confirmed.appName} from ${confirmed.fromTimeLabel}.`,
+      userPrompt: `The cut on ${confirmed.appName} ${confirmed.category} from ${confirmed.fromTimeLabel} is confirmed.`,
       nextOptions,
       nextPendingCut: null,
-      appendUserBubble: true,
+      appendUserBubble: false,
     });
   };
 
@@ -411,113 +395,9 @@ export default function App() {
     setCuts((prev) => prev.filter((c) => c.id !== cutId));
   };
 
-  const handleToggleClaudeTraining = (nextValue: boolean, notifyReader = false, userPrompt?: string) => {
-    setClaudeTraining(nextValue);
-    const nextOptions: WeaveOptions = {
-      ...weaveOptions,
-      claudeTraining: nextValue,
-      wovenRows: Math.max(wovenRows, TOTAL_ROWS),
-    };
-    if (wovenRows === 0) setWovenRows(TOTAL_ROWS);
-    if (notifyReader) {
-      void callReader({
-        mode: 'toggle_claude',
-        userPrompt:
-          userPrompt ??
-          `Toggle Claude training ${nextValue ? 'on (5 years)' : 'off (30 days)'} and reweave.`,
-        nextOptions,
-        appendUserBubble: true,
-      });
-    }
-  };
-
   const handleSubmitPrompt = (rawText: string) => {
     if (!baseline) return;
-    setActiveTab('loom');
-    const cmd = parseUserCommand(rawText, baseline, activeAppIds, wovenRows);
-
-    if (cmd.kind === 'weave') {
-      setIsPlaying(false);
-      setPendingCut(null);
-      setSelectedThread(null);
-      setActiveAppIds(cmd.activeAppIds);
-      setWovenRows(cmd.wovenRows);
-      const nextOptions: WeaveOptions = {
-        ...weaveOptions,
-        activeAppIds: cmd.activeAppIds,
-        wovenRows: cmd.wovenRows,
-      };
-      void callReader({
-        mode: 'cloth',
-        userPrompt: rawText,
-        nextOptions,
-        nextSelected: null,
-        nextPendingCut: null,
-        appendUserBubble: true,
-      });
-      return;
-    }
-
-    if (cmd.kind === 'inspect') {
-      setIsPlaying(false);
-      const nextApps = activeAppIds.includes(cmd.appId)
-        ? activeAppIds
-        : [...activeAppIds, cmd.appId];
-      const nextRows = Math.max(wovenRows, cmd.ensureWovenToRow);
-      const ref: SelectedThreadRef = {
-        row: cmd.row,
-        appId: cmd.appId,
-        category: cmd.category,
-      };
-      setActiveAppIds(nextApps);
-      setWovenRows(nextRows);
-      setSelectedThread(ref);
-      const nextOptions: WeaveOptions = {
-        ...weaveOptions,
-        activeAppIds: nextApps,
-        wovenRows: nextRows,
-      };
-      void callReader({
-        mode: 'thread',
-        userPrompt: rawText,
-        nextOptions,
-        nextSelected: ref,
-        appendUserBubble: true,
-      });
-      return;
-    }
-
-    if (cmd.kind === 'stage_cut') {
-      handleStageCut(cmd.appId, cmd.category, cmd.fromRow, rawText);
-      return;
-    }
-
-    if (cmd.kind === 'toggle_claude_training') {
-      const nextVal = cmd.targetValue !== undefined ? cmd.targetValue : !claudeTraining;
-      handleToggleClaudeTraining(nextVal, true, rawText);
-      return;
-    }
-
-    if (cmd.kind === 'toggle_bridge') {
-      const nextOptions: WeaveOptions = { ...weaveOptions };
-      if (cmd.bridge === 'health_claude') {
-        const nextMode: HealthBridgeMode = cmd.open ? 'open' : 'closed';
-        setHealthBridgeMode(nextMode);
-        nextOptions.healthClaudeBridgeMode = nextMode;
-      } else {
-        setMetaAccountsBridge(cmd.open);
-        nextOptions.metaAccountsBridge = cmd.open;
-      }
-      void callReader({
-        mode: 'ask',
-        userPrompt: rawText,
-        nextOptions,
-        appendUserBubble: true,
-      });
-      return;
-    }
-
-    // Pure question (E5, E6, E8, or any freeform question)
+    setActiveTab('pattern');
     void callReader({
       mode: 'ask',
       userPrompt: rawText,
@@ -525,264 +405,359 @@ export default function App() {
     });
   };
 
-  const handleReadCurrentCloth = () => {
-    setActiveTab('loom');
-    if (wovenRows === 0) {
-      handleWeaveFullWeek();
-      return;
+  // Compute live status text for the active mode
+  const statusLine = useMemo(() => {
+    if (primaryMode === 'my_memory') {
+      const done = !isMyMemoryWeaving && myMemoryWovenRows >= MEMORY_TOTAL_HOURS;
+      if (done) {
+        return 'My memory is woven: 168 hours, Mon 23 to Sun 29 November 2026.';
+      }
+      const curRow = Math.max(0, Math.min(MEMORY_TOTAL_HOURS - 1, myMemoryWovenRows > 0 ? myMemoryWovenRows - 1 : 0));
+      const { label } = formatMemoryHourIndex(curRow);
+      return `Weaving my memory, one row per hour. Now at ${label}.`;
     }
-    void callReader({
-      mode: 'cloth',
-      userPrompt: `Read the cloth woven so far (${wovenRows} of ${TOTAL_ROWS} rows).`,
-      appendUserBubble: true,
-    });
-  };
+
+    if (!baseline) return '';
+    if (scope === 'day') {
+      const isComplete = !isWeaving && wovenRows >= HOURS_PER_DAY;
+      if (isComplete) {
+        return 'Monday is woven, 6 am to midnight. Switch views to weave it again. Nothing is collected from you.';
+      }
+      const currentHour = Math.max(
+        DAY_START_HOUR,
+        Math.min(HOURS_PER_DAY - 1, wovenRows > DAY_START_HOUR ? wovenRows - 1 : DAY_START_HOUR),
+      );
+      return `Weaving Monday, one row per hour. Now at ${formatHour12(currentHour)}.`;
+    }
+
+    const isComplete = !isWeaving && wovenRows >= TOTAL_ROWS;
+    if (isComplete) {
+      return 'The week is woven: 168 hours. Switch views to weave it again. Nothing is collected from you.';
+    }
+    const currentRow = Math.max(0, Math.min(TOTAL_ROWS - 1, wovenRows > 0 ? wovenRows - 1 : 0));
+    const { day, hour } = formatRowTime(currentRow, baseline.weft.days);
+    return `Weaving the week, one row per hour. Now at ${day} ${formatHour12(hour)}.`;
+  }, [primaryMode, isMyMemoryWeaving, myMemoryWovenRows, baseline, scope, isWeaving, wovenRows]);
 
   if (loadError) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-8 bg-[#F7F6F2] text-[#1A1917]">
-        <div className="max-w-md border border-[#DCD8CE] bg-white p-6 space-y-2">
-          <h1 className="font-serif text-2xl font-semibold">Unable to load baseline data</h1>
-          <p className="text-sm text-[#64615B]">{loadError}</p>
+      <div className="min-h-screen flex items-center justify-center p-8 bg-[#E6E3DA] text-[#141414]">
+        <div className="max-w-md space-y-3">
+          <h1 className="font-sans text-3xl font-normal text-[#141414]">Generative Memory</h1>
+          <p className="text-sm text-[#3A3832]">{loadError}</p>
         </div>
       </div>
     );
   }
 
-  if (!baseline || !cloth) {
+  if (!memoryData || !baseline || !cloth) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] text-sm text-[#64615B]">
-        Tensioning ninety-eight warp threads…
+      <div className="min-h-screen flex items-center justify-center bg-[#E6E3DA] text-sm text-[#141414]">
+        Loading Generative Memory.
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F6F2] text-[#1A1917]">
-      {/* Top Bar Contract: strict 1-row, 3-zone header on desktop; clean zero-overflow bar on mobile */}
-      <header className="sticky top-0 z-20 border-b border-[#DCD8CE] bg-[#F7F6F2]/95 backdrop-blur-xs">
-        <div className="flex items-center justify-between gap-3 md:gap-8 px-4 md:px-6 py-3">
-          <a
-            href="#loom"
-            onClick={(e) => {
-              e.preventDefault();
-              setActiveTab('loom');
-              setMobileNavOpen(false);
-            }}
-            className="font-serif text-lg md:text-xl font-semibold tracking-tight text-[#1A1917] whitespace-nowrap shrink-0"
-          >
-            The Loom of Impressions
-          </a>
+    <div className="min-h-screen flex flex-col bg-[#E6E3DA] text-[#141414]">
+      <div
+        className={`mx-auto flex w-full flex-1 flex-col px-5 lg:px-6 ${
+          primaryMode === 'my_memory' ? 'max-w-[1460px]' : 'max-w-[1680px]'
+        }`}
+      >
+        {/* HEADER */}
+        <header className="border-b border-[#141414] py-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-5 min-w-0">
+              <h1 className="font-sans text-[42px] font-normal leading-none tracking-tight text-[#141414] whitespace-nowrap shrink-0">
+                <a
+                  href="#memory"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setPrimaryMode('my_memory');
+                  }}
+                >
+                  Generative Memory
+                </a>
+              </h1>
 
-          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-6 text-sm">
-            {(
-              [
-                { id: 'loom', label: 'Loom' },
-                { id: 'labels', label: 'Warp Labels' },
-                { id: 'schedule', label: 'Schedule' },
-                { id: 'prompts', label: 'Prompts' },
-              ] as const
-            ).map((item) => {
-              const active = activeTab === item.id;
-              return (
+              <div className="hidden sm:block h-10 w-px bg-[#141414] shrink-0" aria-hidden="true" />
+
+              <div className="space-y-0.5 min-w-0">
+                <div className="text-[15px] font-bold leading-snug text-[#141414]">
+                  Who do my apps think I am?
+                </div>
+                <div className="text-[12px] font-normal leading-snug text-[#3A3832]">
+                  You leave traces. Systems make meaning. See what they record, what they guess, and
+                  how it shapes your experience.
+                </div>
+              </div>
+            </div>
+
+            {primaryMode === 'my_memory' ? (
+              <button
+                type="button"
+                onClick={() => setIsAskOpen(true)}
+                data-testid="open-ask-memory-btn"
+                className="shrink-0 border border-[#141414] bg-[#E6E3DA] px-4 py-2 text-[13px] font-bold text-[#141414] whitespace-nowrap hover:bg-[#141414] hover:text-[#E6E3DA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#141414]"
+              >
+                Ask my memory
+              </button>
+            ) : (
+              isEvalMode && (
+                <nav aria-label="Evaluation navigation" className="flex items-center gap-5 text-[13px]">
+                  {(
+                    [
+                      { id: 'pattern', label: 'Pattern' },
+                      { id: 'labels', label: 'Warp Labels' },
+                      { id: 'schedule', label: 'Schedule' },
+                      { id: 'prompts', label: 'Prompts' },
+                    ] as const
+                  ).map((item) => {
+                    const active = activeTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setActiveTab(item.id)}
+                        aria-current={active ? 'page' : undefined}
+                        className={`py-0.5 text-[#141414] whitespace-nowrap shrink-0 ${
+                          active
+                            ? 'font-bold underline underline-offset-4'
+                            : 'font-normal hover:underline underline-offset-4'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </nav>
+              )
+            )}
+          </div>
+        </header>
+
+        {/* CONTROL ROW (1px black rules above via header border-b and below) */}
+        <div className="border-b border-[#141414] py-3">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="inline-flex shrink-0" role="group" aria-label="Memory source">
                 <button
-                  key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  aria-current={active ? 'page' : undefined}
-                  className={`py-0.5 transition-colors whitespace-nowrap shrink-0 ${
-                    active
-                      ? 'font-medium text-[#1A1917] underline decoration-[#1E3A5F] decoration-2 underline-offset-6'
-                      : 'text-[#64615B] hover:text-[#1A1917]'
+                  onClick={() => handleChangePrimaryMode('my_memory')}
+                  aria-pressed={primaryMode === 'my_memory'}
+                  className={`border border-[#141414] px-4 py-1.5 text-[13px] leading-tight whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#141414] ${
+                    primaryMode === 'my_memory'
+                      ? 'bg-[#141414] text-[#E6E3DA] font-bold'
+                      : 'bg-[#E6E3DA] text-[#141414] font-normal hover:bg-[#141414]/10'
                   }`}
                 >
-                  {item.label}
+                  My memory
                 </button>
-              );
-            })}
-          </nav>
+                <button
+                  type="button"
+                  onClick={() => handleChangePrimaryMode('sample_memory')}
+                  aria-pressed={primaryMode === 'sample_memory'}
+                  className={`-ml-px border border-[#141414] px-4 py-1.5 text-[13px] leading-tight whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#141414] ${
+                    primaryMode === 'sample_memory'
+                      ? 'bg-[#141414] text-[#E6E3DA] font-bold'
+                      : 'bg-[#E6E3DA] text-[#141414] font-normal hover:bg-[#141414]/10'
+                  }`}
+                >
+                  Sample memory
+                </button>
+              </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleReadCurrentCloth}
-              disabled={isReaderLoading}
-              className="bg-[#1A1917] px-3.5 md:px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#1E3A5F] disabled:opacity-50 whitespace-nowrap shrink-0"
-            >
-              Read cloth
-            </button>
-            <button
-              type="button"
-              onClick={() => setMobileNavOpen((v) => !v)}
-              aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
-              aria-expanded={mobileNavOpen}
-              className="md:hidden inline-flex h-9 w-9 items-center justify-center border border-[#DCD8CE] bg-white text-[#1A1917]"
-            >
-              {mobileNavOpen ? (
-                <X className="h-4 w-4" aria-hidden="true" />
+              <div className="h-6 w-px bg-[#141414] shrink-0" aria-hidden="true" />
+
+              {primaryMode === 'my_memory' ? (
+                <div className="inline-flex shrink-0" role="tablist" aria-label="Inspector views">
+                  {(
+                    [
+                      { id: 'overview', label: 'Overview' },
+                      { id: 'inspect', label: 'Inspect' },
+                      { id: 'contest', label: 'Contest' },
+                    ] as const
+                  ).map((tab, idx) => {
+                    const active = inspectorTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setInspectorTab(tab.id)}
+                        className={`${idx > 0 ? '-ml-px' : ''} border border-[#141414] px-4 py-1.5 text-[13px] leading-tight whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#141414] ${
+                          active
+                            ? 'bg-[#141414] text-[#E6E3DA] font-bold'
+                            : 'bg-[#E6E3DA] text-[#141414] font-normal hover:bg-[#141414]/10'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
               ) : (
-                <Menu className="h-4 w-4" aria-hidden="true" />
+                <>
+                  <div className="inline-flex shrink-0" role="group" aria-label="Time span">
+                    <button
+                      type="button"
+                      onClick={() => handleChangeScope('day')}
+                      aria-pressed={scope === 'day'}
+                      className={`border border-[#141414] px-3.5 py-1.5 text-[12.5px] leading-tight whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#141414] ${
+                        scope === 'day'
+                          ? 'bg-[#141414] text-[#E6E3DA] font-bold'
+                          : 'bg-[#E6E3DA] text-[#141414] font-normal hover:bg-[#141414]/10'
+                      }`}
+                    >
+                      Day
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleChangeScope('week')}
+                      aria-pressed={scope === 'week'}
+                      className={`-ml-px border border-[#141414] px-3.5 py-1.5 text-[12.5px] leading-tight whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#141414] ${
+                        scope === 'week'
+                          ? 'bg-[#141414] text-[#E6E3DA] font-bold'
+                          : 'bg-[#E6E3DA] text-[#141414] font-normal hover:bg-[#141414]/10'
+                      }`}
+                    >
+                      Week
+                    </button>
+                  </div>
+
+                  <div className="h-6 w-px bg-[#141414] shrink-0" aria-hidden="true" />
+
+                  <div
+                    className="text-[12.5px] leading-snug text-[#3A3832]"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    {statusLine}
+                  </div>
+                </>
               )}
-            </button>
+            </div>
+
+            {primaryMode === 'my_memory' && (
+              <div className="text-[12.5px] leading-snug text-[#141414] whitespace-nowrap">
+                Mon 23 to Sun 29 Nov 2026
+              </div>
+            )}
           </div>
         </div>
 
-        {mobileNavOpen && (
-          <nav
-            aria-label="Mobile navigation"
-            className="md:hidden flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#ECEAE4] bg-[#FBFBF8] px-4 py-2.5 text-sm"
-          >
-            {(
-              [
-                { id: 'loom', label: 'Loom' },
-                { id: 'labels', label: 'Warp Labels' },
-                { id: 'schedule', label: 'Schedule' },
-                { id: 'prompts', label: 'Prompts' },
-              ] as const
-            ).map((item) => {
-              const active = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveTab(item.id);
-                    setMobileNavOpen(false);
-                  }}
-                  aria-current={active ? 'page' : undefined}
-                  className={`py-1 whitespace-nowrap ${
-                    active ? 'font-medium text-[#1A1917] underline decoration-[#1E3A5F] underline-offset-4' : 'text-[#64615B]'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </nav>
-        )}
-      </header>
+        {/* MODE 1: MY MEMORY (Step 6a woven cloth + Inspector + Step 6b Ask my memory) */}
+        {primaryMode === 'my_memory' ? (
+          <main className="flex flex-1 flex-col">
+            <MyMemoryView
+              data={memoryData}
+              wovenRows={myMemoryWovenRows}
+              isWeaving={isMyMemoryWeaving}
+              inspectorTab={inspectorTab}
+              isAskOpen={isAskOpen}
+              onChangeInspectorTab={setInspectorTab}
+              onOpenAsk={() => setIsAskOpen(true)}
+              onCloseAsk={() => setIsAskOpen(false)}
+            />
+          </main>
+        ) : (
+          /* MODE 2: SAMPLE MEMORY (existing loom_baseline.json experience, unchanged) */
+          <>
+            <main className="flex-1 py-5">
+              {(!isEvalMode || activeTab === 'pattern') && (
+                <div className="grid grid-cols-1 lg:grid-cols-[auto_minmax(220px,255px)_minmax(310px,1fr)] items-stretch gap-y-8 lg:gap-y-0">
+                  <div className="min-w-0 lg:pr-5">
+                    <LoomCanvas
+                      baseline={baseline}
+                      cloth={cloth}
+                      scope={scope}
+                      isWeaving={isWeaving}
+                      activeAppIds={activeAppIds}
+                      improveHealthAndActivity={improveHealthAndActivity}
+                      selectedThread={selectedThread}
+                      pendingCut={pendingCut}
+                      onSelectThread={handleSelectThread}
+                    />
+                  </div>
 
-      {/* Main Content */}
-      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 md:px-6 py-5">
-        {activeTab === 'loom' && (
-          <div className="space-y-4">
-            {/* Compact curatorial orientation line */}
-            <div className="flex flex-wrap items-baseline justify-between gap-3">
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#1A1917]">
-                  Weekly Data Cloth
-                </h1>
-                <span className="text-xs text-[#64615B]">
-                  {(customWeft ?? baseline.weft).persona}
-                </span>
-              </div>
-              <div className="text-xs text-[#64615B]">
-                Deterministic weave from App Store privacy labels · Self-reported by developers, not verified by Apple
-              </div>
-            </div>
+                  <div className="min-w-0 border-t border-[#141414] pt-6 lg:border-t-0 lg:border-l lg:border-[#141414] lg:px-5 lg:pt-0">
+                    <AppsColumn
+                      baseline={baseline}
+                      activeAppIds={activeAppIds}
+                      improveHealthAndActivity={improveHealthAndActivity}
+                      onToggleApp={handleToggleApp}
+                    />
+                  </div>
 
-            {/* Two-Zone Sandbox Split: 65% Loom Stage / 35% Reader Folio */}
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-              <div className="lg:col-span-8 space-y-4 min-w-0">
-                <LoomToolbar
-                  baseline={baseline}
-                  wovenRows={wovenRows}
-                  isPlaying={isPlaying}
-                  activeAppIds={activeAppIds}
-                  cuts={cuts}
-                  claudeTraining={claudeTraining}
-                  improveHealthAndActivity={improveHealthAndActivity}
-                  metaAccountsBridge={metaAccountsBridge}
-                  healthBridgeMode={healthBridgeMode}
-                  zoomMode={zoomMode}
-                  onTogglePlay={handleTogglePlay}
-                  onStepHour={handleStepHour}
-                  onWeaveFullWeek={handleWeaveFullWeek}
-                  onResetLoom={handleResetLoom}
-                  onScrubRows={(r) => {
-                    setIsPlaying(false);
-                    setWovenRows(r);
-                  }}
-                  onToggleApp={handleToggleApp}
-                  onSelectAllApps={handleSelectAllApps}
-                  onToggleClaudeTraining={(next) => handleToggleClaudeTraining(next, false)}
-                  onChangeHealthBridgeMode={setHealthBridgeMode}
-                  onToggleMetaBridge={() => setMetaAccountsBridge((v) => !v)}
-                  onToggleImproveHealth={() => setImproveHealthAndActivity((v) => !v)}
-                  onRemoveCut={handleRemoveCut}
-                  onToggleZoom={() => setZoomMode((z) => (z === 'week' ? 'close' : 'week'))}
-                  onOpenCutPicker={() => setShowCutPicker((v) => !v)}
-                />
+                  <div className="min-w-0 border-t border-[#141414] pt-6 lg:border-t-0 lg:border-l lg:border-[#141414] lg:pl-5 lg:pt-0">
+                    <ReaderFolio
+                      baseline={baseline}
+                      cloth={cloth}
+                      messages={messages}
+                      isLoading={isReaderLoading}
+                      selectedThread={selectedThread}
+                      pendingCut={pendingCut}
+                      cuts={cuts}
+                      claudeTraining={claudeTraining}
+                      improveHealthAndActivity={improveHealthAndActivity}
+                      metaAccountsBridge={metaAccountsBridge}
+                      healthBridgeMode={healthBridgeMode}
+                      onToggleClaudeTraining={setClaudeTraining}
+                      onChangeHealthBridgeMode={setHealthBridgeMode}
+                      onToggleMetaBridge={() => setMetaAccountsBridge((v) => !v)}
+                      onToggleImproveHealth={() => setImproveHealthAndActivity((v) => !v)}
+                      onStageCut={handleStageCut}
+                      onConfirmCut={handleConfirmCut}
+                      onCancelCut={handleCancelCut}
+                      onRemoveCut={handleRemoveCut}
+                      onSubmitPrompt={handleSubmitPrompt}
+                      onClearSelectedThread={() => setSelectedThread(null)}
+                    />
+                  </div>
+                </div>
+              )}
 
-                <LoomCanvas
+              {isEvalMode && activeTab === 'labels' && (
+                <WarpLabelsView
                   baseline={baseline}
                   cloth={cloth}
-                  activeAppIds={activeAppIds}
-                  claudeTraining={claudeTraining}
-                  selectedThread={selectedThread}
-                  pendingCut={pendingCut}
-                  zoomMode={zoomMode}
-                  onSelectThread={handleSelectThread}
-                  onToggleApp={handleToggleApp}
-                />
-              </div>
-
-              <div className="lg:col-span-4 lg:sticky lg:top-20">
-                <ReaderFolio
-                  baseline={baseline}
-                  cloth={cloth}
-                  messages={messages}
-                  isLoading={isReaderLoading}
-                  selectedThread={selectedThread}
-                  pendingCut={pendingCut}
-                  showCutPicker={showCutPicker}
-                  onCloseCutPicker={() => setShowCutPicker(false)}
-                  onStageCut={(appId, category, fromRow) =>
-                    handleStageCut(appId, category, fromRow)
+                  currentRow={wovenRows}
+                  onStageCutFromCatalog={(appId, category) =>
+                    handleStageCut(appId, category, wovenRows >= TOTAL_ROWS ? 48 : wovenRows)
                   }
-                  onConfirmCut={handleConfirmCut}
-                  onCancelCut={handleCancelCut}
-                  onSubmitPrompt={handleSubmitPrompt}
-                  onClearSelectedThread={() => setSelectedThread(null)}
-                  onQuickWeaveFullWeek={handleWeaveFullWeek}
-                  onQuickWeaveInstagramMon={handleQuickWeaveInstagramMon}
                 />
-              </div>
-            </div>
-          </div>
-        )}
+              )}
 
-        {activeTab === 'labels' && (
-          <WarpLabelsView
-            baseline={baseline}
-            cloth={cloth}
-            currentRow={wovenRows}
-            onStageCutFromCatalog={(appId, category) =>
-              handleStageCut(appId, category, wovenRows >= TOTAL_ROWS ? 48 : wovenRows)
-            }
-          />
-        )}
+              {isEvalMode && activeTab === 'schedule' && customWeft && (
+                <ScheduleView
+                  baseline={baseline}
+                  weft={customWeft}
+                  onUpdateWeft={setCustomWeft}
+                  onResetWeft={() => setCustomWeft(baseline.weft)}
+                  onApplyAndReturn={() => {
+                    setActiveTab('pattern');
+                  }}
+                />
+              )}
 
-        {activeTab === 'schedule' && customWeft && (
-          <ScheduleView
-            baseline={baseline}
-            weft={customWeft}
-            onUpdateWeft={setCustomWeft}
-            onResetWeft={() => setCustomWeft(baseline.weft)}
-            onApplyAndReturn={() => {
-              setActiveTab('loom');
-              setWovenRows(TOTAL_ROWS);
-            }}
-          />
-        )}
+              {isEvalMode && activeTab === 'prompts' && (
+                <PromptsView
+                  baseline={baseline}
+                  onRunPrompt={(promptText) => handleSubmitPrompt(promptText)}
+                />
+              )}
+            </main>
 
-        {activeTab === 'prompts' && (
-          <PromptsView
-            baseline={baseline}
-            onRunPrompt={(promptText) => handleSubmitPrompt(promptText)}
-          />
+            {(!isEvalMode || activeTab === 'pattern') && <PatternLegend scope={scope} />}
+
+            <footer className="py-4 text-[11.5px] leading-snug text-[#3A3832]">
+              Privacy labels are written by each app&apos;s developer and are not checked by Apple. Retrieved 28 November 2026. The week shown is simulated.
+            </footer>
+          </>
         )}
-      </main>
+      </div>
     </div>
   );
 }

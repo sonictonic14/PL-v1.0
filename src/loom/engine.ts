@@ -19,6 +19,115 @@ export const DAYS_PER_WEEK = 7;
 export const TOTAL_ROWS = HOURS_PER_DAY * DAYS_PER_WEEK; // 168
 export const SUNDAY_HEALTH_BRIDGE_ROW = 6 * HOURS_PER_DAY + 21; // Sun 21:00 = row 165
 
+export const DAY_START_HOUR = 6; // 6 am
+export const DAY_VISIBLE_HOURS = 18; // 6 am to midnight (hours 6..23)
+
+export const APP_DISPLAY_ORDER: readonly string[] = [
+  'instagram',
+  'google_maps',
+  'spotify',
+  'zara',
+  'whatsapp',
+  'apple_health',
+  'claude',
+];
+
+export const PATTERN_CATEGORY_ORDER: readonly string[] = [
+  'Location',
+  'Contact Info',
+  'Identifiers',
+  'Contacts',
+  'Purchases',
+  'Financial Info',
+  'Search History',
+  'Browsing History',
+  'User Content',
+  'Usage Data',
+  'Health & Fitness',
+  'Sensitive Info',
+  'Message Content',
+  'Diagnostics',
+  'Other Data',
+];
+
+export const APP_COLORS: Record<string, string> = {
+  instagram: '#C0717A',
+  google_maps: '#C9A514',
+  spotify: '#3C8160',
+  zara: '#B32A12',
+  whatsapp: '#4F7D99',
+  apple_health: '#9C4F8E',
+  claude: '#C2703D',
+};
+
+export const APP_DESCRIPTIONS: Record<string, string> = {
+  instagram: 'What you look at, like and follow.',
+  google_maps: 'Where you are, where you go, what you search for nearby.',
+  spotify: 'What you listen to, when, and for how long.',
+  zara: 'What you browse, save and buy, online and in store.',
+  whatsapp: 'Who you talk to and when. Message content stays encrypted.',
+  apple_health: 'Steps, sleep and heart rate, kept on your phone.',
+  claude: 'What you ask, write and upload.',
+};
+
+export interface PatternColumn {
+  colIndex: number;
+  appId: string;
+  appName: string;
+  owner: string;
+  category: string;
+  groupIndex: number;
+  state: Exclude<ThreadState, 'none'>;
+  declaredStates: ThreadState[];
+  isHollow: boolean;
+  hollowNote: string | null;
+}
+
+export interface PatternCategoryGroup {
+  groupIndex: number;
+  category: string;
+  startCol: number;
+  endCol: number; // exclusive
+  colCount: number;
+}
+
+export interface PatternAppGroup {
+  groupIndex: number;
+  appId: string;
+  appName: string;
+  startCol: number;
+  endCol: number; // exclusive
+  colCount: number;
+  hasTracked: boolean;
+}
+
+export interface AppDataCount {
+  appId: string;
+  appName: string;
+  color: string;
+  description: string;
+  totalKinds: number;
+  trackedCount: number;
+  countLine: string;
+}
+
+export function formatHour12(hour: number): string {
+  const h = ((Math.floor(hour) % 24) + 24) % 24;
+  if (h === 0) return '12 am';
+  if (h < 12) return `${h} am`;
+  if (h === 12) return '12 pm';
+  return `${h - 12} pm`;
+}
+
+export function getOrderedWarp(baseline: LoomBaseline): WarpAppSpec[] {
+  const rank = new Map<string, number>(APP_DISPLAY_ORDER.map((id, i) => [id, i]));
+  return [...baseline.warp].sort((a, b) => {
+    const ra = rank.get(a.id) ?? 999;
+    const rb = rank.get(b.id) ?? 999;
+    return ra - rb;
+  });
+}
+
 const STATE_VALUES: Record<ThreadState, number> = {
   tracked: 3,
   linked: 2,
@@ -44,7 +153,202 @@ export function getRowIndex(day: string, hour: number, days: string[]): number {
 }
 
 function matchesCategoryEntry(entries: string[], category: string): boolean {
-  return entries.some((entry) => entry === category || entry.startsWith(`${category} (`));
+  const target = category.toLowerCase();
+  return entries.some((entry) => {
+    const lower = entry.toLowerCase();
+    return lower === target || lower.startsWith(`${target} (`);
+  });
+}
+
+export function computePatternColumns(
+  baseline: LoomBaseline,
+  improveHealthAndActivity = false,
+): { columns: PatternColumn[]; groups: PatternCategoryGroup[] } {
+  const orderedWarp = getOrderedWarp(baseline);
+  const columns: PatternColumn[] = [];
+  const groups: PatternCategoryGroup[] = [];
+
+  for (let gIdx = 0; gIdx < PATTERN_CATEGORY_ORDER.length; gIdx++) {
+    const category = PATTERN_CATEGORY_ORDER[gIdx];
+    const startCol = columns.length;
+
+    for (const appSpec of orderedWarp) {
+      const declaredStates: ThreadState[] = [];
+
+      if (matchesCategoryEntry(appSpec.label.tracked, category)) {
+        declaredStates.push('tracked');
+      }
+      if (matchesCategoryEntry(appSpec.label.linked, category)) {
+        declaredStates.push('linked');
+      }
+      if (matchesCategoryEntry(appSpec.label.not_linked, category)) {
+        if (appSpec.id !== 'apple_health' || improveHealthAndActivity) {
+          declaredStates.push('not_linked');
+        }
+      }
+      if (matchesCategoryEntry(appSpec.label.on_device, category)) {
+        declaredStates.push('on_device');
+      }
+
+      if (declaredStates.length === 0) continue;
+
+      let primaryState: Exclude<ThreadState, 'none'> = 'on_device';
+      if (declaredStates.includes('tracked')) {
+        primaryState = 'tracked';
+      } else if (declaredStates.includes('linked')) {
+        primaryState = 'linked';
+      } else if (declaredStates.includes('not_linked')) {
+        primaryState = 'not_linked';
+      }
+
+      let hollowNote: string | null = null;
+      if (appSpec.id === 'whatsapp' && category === 'Message Content' && appSpec.label.on_device.length > 0) {
+        hollowNote = appSpec.label.on_device[0];
+      } else if (primaryState === 'on_device') {
+        hollowNote = `${category} stays on device / end-to-end encrypted`;
+      } else if (appSpec.id === 'apple_health' && category === 'Health & Fitness' && declaredStates.includes('on_device')) {
+        hollowNote = 'Health record stays on device (end-to-end encrypted); anonymised data shared only if Improve Health & Activity is on';
+      }
+
+      columns.push({
+        colIndex: columns.length,
+        appId: appSpec.id,
+        appName: appSpec.app,
+        owner: appSpec.owner,
+        category,
+        groupIndex: gIdx,
+        state: primaryState,
+        declaredStates,
+        isHollow: primaryState === 'on_device',
+        hollowNote,
+      });
+    }
+
+    const endCol = columns.length;
+    if (endCol > startCol) {
+      groups.push({
+        groupIndex: gIdx,
+        category,
+        startCol,
+        endCol,
+        colCount: endCol - startCol,
+      });
+    }
+  }
+
+  return { columns, groups };
+}
+
+export function computeDayAppColumns(
+  baseline: LoomBaseline,
+  improveHealthAndActivity = false,
+): { columns: PatternColumn[]; appGroups: PatternAppGroup[] } {
+  const orderedWarp = getOrderedWarp(baseline);
+  const columns: PatternColumn[] = [];
+  const appGroups: PatternAppGroup[] = [];
+
+  for (let aIdx = 0; aIdx < orderedWarp.length; aIdx++) {
+    const appSpec = orderedWarp[aIdx];
+    const startCol = columns.length;
+    let hasTracked = false;
+
+    for (const category of PATTERN_CATEGORY_ORDER) {
+      const declaredStates: ThreadState[] = [];
+
+      if (matchesCategoryEntry(appSpec.label.tracked, category)) {
+        declaredStates.push('tracked');
+      }
+      if (matchesCategoryEntry(appSpec.label.linked, category)) {
+        declaredStates.push('linked');
+      }
+      if (matchesCategoryEntry(appSpec.label.not_linked, category)) {
+        if (appSpec.id !== 'apple_health' || improveHealthAndActivity) {
+          declaredStates.push('not_linked');
+        }
+      }
+      if (matchesCategoryEntry(appSpec.label.on_device, category)) {
+        declaredStates.push('on_device');
+      }
+
+      if (declaredStates.length === 0) continue;
+
+      let primaryState: Exclude<ThreadState, 'none'> = 'on_device';
+      if (declaredStates.includes('tracked')) {
+        primaryState = 'tracked';
+        hasTracked = true;
+      } else if (declaredStates.includes('linked')) {
+        primaryState = 'linked';
+      } else if (declaredStates.includes('not_linked')) {
+        primaryState = 'not_linked';
+      }
+
+      let hollowNote: string | null = null;
+      if (appSpec.id === 'whatsapp' && category === 'Message Content' && appSpec.label.on_device.length > 0) {
+        hollowNote = appSpec.label.on_device[0];
+      } else if (primaryState === 'on_device') {
+        hollowNote = `${category} stays on device / end-to-end encrypted`;
+      } else if (appSpec.id === 'apple_health' && category === 'Health & Fitness' && declaredStates.includes('on_device')) {
+        hollowNote = 'Health record stays on device (end-to-end encrypted); anonymised data shared only if Improve Health & Activity is on';
+      }
+
+      columns.push({
+        colIndex: columns.length,
+        appId: appSpec.id,
+        appName: appSpec.app,
+        owner: appSpec.owner,
+        category,
+        groupIndex: aIdx,
+        state: primaryState,
+        declaredStates,
+        isHollow: primaryState === 'on_device',
+        hollowNote,
+      });
+    }
+
+    const endCol = columns.length;
+    if (endCol > startCol) {
+      appGroups.push({
+        groupIndex: aIdx,
+        appId: appSpec.id,
+        appName: appSpec.app,
+        startCol,
+        endCol,
+        colCount: endCol - startCol,
+        hasTracked,
+      });
+    }
+  }
+
+  return { columns, appGroups };
+}
+
+export function computeAppDataCounts(
+  baseline: LoomBaseline,
+  improveHealthAndActivity = false,
+): AppDataCount[] {
+  const { columns } = computePatternColumns(baseline, improveHealthAndActivity);
+  const orderedWarp = getOrderedWarp(baseline);
+
+  return orderedWarp.map((appSpec) => {
+    const appCols = columns.filter((c) => c.appId === appSpec.id);
+    const totalKinds = appCols.length;
+    const trackedCount = appCols.filter((c) => c.state === 'tracked').length;
+    const kindWord = totalKinds === 1 ? 'kind' : 'kinds';
+    const countLine =
+      trackedCount > 0
+        ? `${totalKinds} ${kindWord} of data, ${trackedCount} tracked`
+        : `${totalKinds} ${kindWord} of data`;
+
+    return {
+      appId: appSpec.id,
+      appName: appSpec.app,
+      color: APP_COLORS[appSpec.id] ?? '#141414',
+      description: APP_DESCRIPTIONS[appSpec.id] ?? appSpec.what_it_takes,
+      totalKinds,
+      trackedCount,
+      countLine,
+    };
+  });
 }
 
 export function computeWarpThreads(
@@ -54,7 +358,7 @@ export function computeWarpThreads(
   const threads: WarpThread[] = [];
   let index = 0;
 
-  for (const appSpec of baseline.warp) {
+  for (const appSpec of getOrderedWarp(baseline)) {
     for (let catIdx = 0; catIdx < baseline.meta.categories.length; catIdx++) {
       const category = baseline.meta.categories[catIdx];
       const declaredStates: ThreadState[] = [];
@@ -147,9 +451,11 @@ export function computeCloth(baseline: LoomBaseline, options: WeaveOptions): Clo
     }
   }
 
+  const orderedWarp = getOrderedWarp(baseline);
+
   // Summary accumulators per app
   const summaryMap = new Map<string, AppThreadSummary>();
-  for (const appSpec of baseline.warp) {
+  for (const appSpec of orderedWarp) {
     const appThreads = warpThreads.filter((t) => t.appId === appSpec.id);
     summaryMap.set(appSpec.id, {
       appId: appSpec.id,
@@ -187,6 +493,7 @@ export function computeCloth(baseline: LoomBaseline, options: WeaveOptions): Clo
     const matchingEvents = weft.events.filter((e) => e.day === day && e.hour === hour);
 
     const rawApps = new Set<string>();
+    const rawEventApps = new Set<string>();
     const actions: string[] = [];
 
     for (const slot of matchingTemplate) {
@@ -194,11 +501,15 @@ export function computeCloth(baseline: LoomBaseline, options: WeaveOptions): Clo
       if (slot.action) actions.push(slot.action);
     }
     for (const ev of matchingEvents) {
-      for (const appId of ev.apps) rawApps.add(appId);
+      for (const appId of ev.apps) {
+        rawApps.add(appId);
+        rawEventApps.add(appId);
+      }
       if (ev.action) actions.push(ev.action);
     }
 
     const activeApps = Array.from(rawApps).filter((id) => activeSet.has(id));
+    const eventApps = Array.from(rawEventApps).filter((id) => activeSet.has(id));
     const activeAppSetThisRow = new Set(activeApps);
     const isRowWoven = r < clampedWovenRows;
 
@@ -324,6 +635,7 @@ export function computeCloth(baseline: LoomBaseline, options: WeaveOptions): Clo
       activeApps,
       actions,
       isSpecialEvent: matchingEvents.length > 0,
+      eventApps,
       activeBridges,
       liftedCount,
       hollowCount,
@@ -336,7 +648,7 @@ export function computeCloth(baseline: LoomBaseline, options: WeaveOptions): Clo
     rows,
     totalRows: TOTAL_ROWS,
     wovenRows: clampedWovenRows,
-    summaries: baseline.warp.map((w) => summaryMap.get(w.id)!),
+    summaries: orderedWarp.map((w) => summaryMap.get(w.id)!),
     healthBridgeOpenRow,
   };
 }
@@ -394,20 +706,6 @@ export function buildReaderContextPayload(params: {
     ? claudeSpec?.retention_toggle?.training_on ?? { retention_days: 1825, label: '5 years' }
     : claudeSpec?.retention_toggle?.training_off ?? { retention_days: 30, label: '30 days' };
 
-  const wovenActiveRows = cloth.rows
-    .slice(0, cloth.wovenRows)
-    .filter((r) => r.activeApps.length > 0 || r.activeBridges.length > 0)
-    .map((r) => ({
-      row: r.row,
-      time: r.timeLabel,
-      apps: r.activeApps,
-      actions: r.actions,
-      special_event: r.isSpecialEvent,
-      bridges: r.activeBridges.map((b) => `${b.from} -> ${b.to} (${b.category})`),
-      lifted_threads: r.liftedCount,
-      hollow_threads: r.hollowCount,
-    }));
-
   let selectedDetail: Record<string, unknown> | null = null;
   if (selectedThread) {
     const rowObj = cloth.rows[selectedThread.row];
@@ -421,22 +719,30 @@ export function buildReaderContextPayload(params: {
           .map((c) => ({ category: c.category, state: c.state, hollow: c.hollow, bridged_from: c.bridgedFrom }))
       : [];
 
+    const isWhatsAppMessageContent =
+      selectedThread.appId === 'whatsapp' &&
+      selectedThread.category.toLowerCase() === 'message content';
+    const appActiveAtRow = rowObj?.activeApps.includes(selectedThread.appId) ?? false;
+    const rowIsWoven = selectedThread.row < cloth.wovenRows;
+
     selectedDetail = {
       row: selectedThread.row,
       day: rowObj?.day,
       hour: rowObj?.hour,
       time_label: rowObj?.timeLabel,
-      row_is_woven: selectedThread.row < cloth.wovenRows,
+      row_is_woven: rowIsWoven,
       actions_at_hour: rowObj?.actions ?? [],
       app_id: selectedThread.appId,
       app_name: appSpec?.app ?? selectedThread.appId,
       owner: appSpec?.owner ?? '',
       category: selectedThread.category,
-      lifted: cell?.lifted ?? false,
-      state: cell?.state ?? 'none',
-      declared_states: cell?.declaredStates ?? [],
-      hollow: cell?.hollow ?? false,
-      hollow_note: cell?.hollowNote ?? null,
+      lifted: isWhatsAppMessageContent ? rowIsWoven && appActiveAtRow : (cell?.lifted ?? false),
+      state: isWhatsAppMessageContent ? 'on_device' : (cell?.state ?? 'none'),
+      declared_states: isWhatsAppMessageContent ? ['on_device'] : (cell?.declaredStates ?? []),
+      hollow: isWhatsAppMessageContent ? rowIsWoven && appActiveAtRow : (cell?.hollow ?? false),
+      hollow_note: isWhatsAppMessageContent
+        ? (appSpec?.label.on_device[0] ?? 'Message content (end-to-end encrypted)')
+        : (cell?.hollowNote ?? null),
       was_cut: cell?.wasCut ?? false,
       bridged_from: cell?.bridgedFrom ?? null,
       app_on_device_entries: appSpec?.label.on_device ?? [],
@@ -447,9 +753,45 @@ export function buildReaderContextPayload(params: {
     };
   }
 
+  const { columns: patternCols, groups: patternGroups } = computePatternColumns(
+    baseline,
+    options.improveHealthAndActivity,
+  );
+  const categoryAppCounts = patternGroups.map((g) => ({
+    category: g.category,
+    app_count: g.colCount,
+    apps: patternCols.slice(g.startCol, g.endCol).map((c) => `${c.appName} (${c.state})`),
+  }));
+
+  const wovenActiveRows = cloth.rows
+    .slice(0, cloth.wovenRows)
+    .filter((r) => r.activeApps.length > 0 || r.activeBridges.length > 0)
+    .map((r) => ({
+      t: r.timeLabel,
+      apps: r.activeApps,
+      act: r.actions.join('; '),
+      ...(r.isSpecialEvent ? { ev: true } : {}),
+      ...(r.activeBridges.length > 0
+        ? { bridges: r.activeBridges.map((b) => `${b.from}->${b.to} (${b.category})`) }
+        : {}),
+    }));
+
+  const overlapByHour = cloth.rows
+    .slice(0, cloth.wovenRows)
+    .filter((r) => r.activeApps.length >= 2)
+    .sort((a, b) => b.activeApps.length - a.activeApps.length || a.row - b.row)
+    .slice(0, 12)
+    .map((r) => ({
+      time: r.timeLabel,
+      app_count: r.activeApps.length,
+      apps: r.activeApps,
+      actions: r.actions.join('; '),
+    }));
+
+  const warpById = new Map(baseline.warp.map((w) => [w.id, w]));
+
   return {
     meta: {
-      project: baseline.meta.project,
       retrieved: baseline.meta.retrieved,
       source_note: baseline.meta.source_note,
       states: baseline.meta.states,
@@ -463,58 +805,39 @@ export function buildReaderContextPayload(params: {
       cuts: options.cuts.map((c) => ({
         app_id: c.appId,
         category: c.category,
-        from_row: c.fromRow,
         from_time: formatRowTime(c.fromRow, baseline.weft.days).timeLabel,
       })),
       toggles: {
         claude_training: options.claudeTraining,
-        claude_retention_days: claudeRetention.retention_days,
         claude_retention_label: claudeRetention.label,
         improve_health_and_activity: options.improveHealthAndActivity,
         meta_accounts_bridge: options.metaAccountsBridge,
         health_claude_bridge_mode: options.healthClaudeBridgeMode,
-        health_claude_bridge_open_row: cloth.healthBridgeOpenRow,
         health_claude_bridge_open_time:
           cloth.healthBridgeOpenRow !== null
             ? formatRowTime(cloth.healthBridgeOpenRow, baseline.weft.days).timeLabel
             : null,
       },
     },
-    app_thread_counts: cloth.summaries.map((s) => ({
-      app: s.appName,
-      app_id: s.appId,
-      owner: s.owner,
-      active_on_loom: options.activeAppIds.includes(s.appId),
-      label_tracked_count: s.trackedCategories.length,
-      label_tracked_categories: s.trackedCategories,
-      label_linked_count: s.linkedCategories.length,
-      label_linked_categories: s.linkedCategories,
-      label_not_linked_count: s.notLinkedCategories.length,
-      label_not_linked_categories: s.notLinkedCategories,
-      label_on_device_entries: s.onDeviceEntries,
-      woven_active_hours: s.activeHoursWoven,
-      woven_total_lifts: s.totalLiftsWoven,
-      woven_tracked_lifts: s.trackedLiftsWoven,
-      woven_linked_lifts: s.linkedLiftsWoven,
-      woven_not_linked_lifts: s.notLinkedLiftsWoven,
-      woven_hollow_lifts: s.hollowLiftsWoven,
-      cut_suppressed_lifts: s.cutSuppressedLifts,
-      bridged_in_lifts: s.bridgedInLifts,
-    })),
-    apps_catalog: baseline.warp.map((w) => ({
-      id: w.id,
-      app: w.app,
-      owner: w.owner,
-      kind_of_information: w.kind_of_information,
-      what_it_takes: w.what_it_takes,
-      manifests_into: w.manifests_into,
-      label: w.label,
-      retention_toggle: w.retention_toggle ?? null,
-      notes: w.notes,
-      density: w.density,
-      source: w.source,
-      verified: w.verified,
-    })),
+    app_thread_counts: cloth.summaries.map((s) => {
+      const spec = warpById.get(s.appId);
+      return {
+        app: s.appName,
+        app_id: s.appId,
+        owner: s.owner,
+        active_on_loom: options.activeAppIds.includes(s.appId),
+        label_tracked: s.trackedCategories,
+        label_linked: s.linkedCategories,
+        label_not_linked: s.notLinkedCategories,
+        label_on_device: s.onDeviceEntries,
+        woven_active_hours: s.activeHoursWoven,
+        woven_total_lifts: s.totalLiftsWoven,
+        retention_toggle: spec?.retention_toggle ?? null,
+        notes: spec?.notes ?? [],
+      };
+    }),
+    category_app_counts: categoryAppCounts,
+    top_overlap_hours: overlapByHour,
     bridges_catalog: baseline.bridges,
     woven_timeline_digest: wovenActiveRows,
     selected_thread: selectedDetail,

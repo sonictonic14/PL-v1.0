@@ -161,6 +161,7 @@ export interface WovenRow {
   activeApps: string[];
   actions: string[];
   isSpecialEvent: boolean;
+  eventApps: string[];
   activeBridges: ActiveBridgeHit[];
   liftedCount: number;
   hollowCount: number;

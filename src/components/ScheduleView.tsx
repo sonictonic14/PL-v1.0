@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { RotateCcw } from 'lucide-react';
 import type { LoomBaseline, WeftConfig } from '../loom/types';
+import { getOrderedWarp } from '../loom/engine';
 
 interface ScheduleViewProps {
   baseline: LoomBaseline;
@@ -19,6 +19,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 }) => {
   const [templateTab, setTemplateTab] = useState<'weekday' | 'weekend'>('weekday');
   const slots = weft.templates[templateTab];
+  const orderedWarp = getOrderedWarp(baseline);
 
   const handleToggleSlotApp = (hour: number, appId: string) => {
     const existing = slots.find((s) => s.hour === hour);
@@ -55,38 +56,35 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   };
 
   return (
-    <section className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#DCD8CE] pb-5">
+    <section className="space-y-9 text-black">
+      <div className="flex flex-wrap items-end justify-between gap-6">
         <div className="max-w-2xl space-y-2">
-          <h1 className="font-serif text-3xl font-semibold tracking-tight text-[#1A1917]">
-            Weft Schedule &amp; Persona
-          </h1>
-          <p className="text-sm text-[#64615B]">
-            Each row of the cloth is one hour of the week (168 rows total). Edit the baseline schedule below to reflect your own routine, then reweave.
+          <h2 className="text-2xl font-bold text-black">Weft Schedule and Persona</h2>
+          <p className="text-sm text-black leading-relaxed">
+            Each row of the cloth represents one hour of the week. Edit the baseline schedule below to match your own routine and return to the loom.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={onResetWeft}
-            className="inline-flex items-center gap-1.5 border border-[#DCD8CE] bg-white px-3.5 py-2 text-xs font-medium text-[#64615B] hover:text-[#1A1917]"
+            className="border border-[#141414] bg-[#E6E3DA] px-4 py-2 text-xs font-normal text-[#141414] hover:bg-[#141414] hover:text-[#E6E3DA]"
           >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             Restore baseline
           </button>
           <button
             type="button"
             onClick={onApplyAndReturn}
-            className="bg-[#1E3A5F] px-4 py-2 text-xs font-medium text-white hover:bg-[#162C49]"
+            className="border border-[#141414] bg-[#141414] px-4 py-2 text-xs font-bold text-[#E6E3DA] hover:bg-[#3A3832]"
           >
-            Reweave on loom
+            Return to Pattern
           </button>
         </div>
       </div>
 
       {/* Persona description input */}
-      <div className="border border-[#DCD8CE] bg-white p-5 space-y-2">
-        <label htmlFor="persona-input" className="block text-xs font-medium text-[#64615B]">
+      <div className="space-y-2">
+        <label htmlFor="persona-input" className="block text-xs font-bold text-black">
           Persona description
         </label>
         <input
@@ -94,68 +92,68 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
           type="text"
           value={weft.persona}
           onChange={(e) => onUpdateWeft({ ...weft, persona: e.target.value })}
-          className="w-full max-w-2xl border border-[#DCD8CE] bg-[#FBFBF8] px-3 py-2 text-sm text-[#1A1917] focus:border-[#1E3A5F] focus:outline-none"
+          className="w-full max-w-2xl border border-[#141414] bg-[#F0EEE8] px-3 py-2 text-sm text-[#141414] focus:outline-2 focus:outline-offset-2 focus:outline-[#141414]"
         />
       </div>
 
       {/* Weekday / Weekend hourly matrix */}
-      <div className="border border-[#DCD8CE] bg-white">
-        <div className="flex items-center justify-between border-b border-[#DCD8CE] bg-[#F4F2EC] px-5 py-3">
-          <div className="flex items-center gap-2" role="tablist" aria-label="Schedule template">
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex" role="tablist" aria-label="Schedule template">
             <button
               type="button"
               role="tab"
               aria-selected={templateTab === 'weekday'}
               onClick={() => setTemplateTab('weekday')}
-              className={`px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`border border-[#141414] px-3.5 py-1.5 text-xs ${
                 templateTab === 'weekday'
-                  ? 'bg-white text-[#1A1917] border border-[#DCD8CE]'
-                  : 'text-[#64615B] hover:text-[#1A1917]'
+                  ? 'bg-[#141414] text-[#E6E3DA] font-bold'
+                  : 'bg-[#E6E3DA] text-[#141414] font-normal hover:bg-[#141414] hover:text-[#E6E3DA]'
               }`}
             >
-              Weekday (Mon–Fri)
+              Weekday
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={templateTab === 'weekend'}
               onClick={() => setTemplateTab('weekend')}
-              className={`px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`-ml-px border border-[#141414] px-3.5 py-1.5 text-xs ${
                 templateTab === 'weekend'
-                  ? 'bg-white text-[#1A1917] border border-[#DCD8CE]'
-                  : 'text-[#64615B] hover:text-[#1A1917]'
+                  ? 'bg-[#141414] text-[#E6E3DA] font-bold'
+                  : 'bg-[#E6E3DA] text-[#141414] font-normal hover:bg-[#141414] hover:text-[#E6E3DA]'
               }`}
             >
-              Weekend (Sat–Sun)
+              Weekend
             </button>
           </div>
-          <span className="font-mono text-xs text-[#64615B]">
-            Click cells to toggle app use at each hour
-          </span>
+          <p className="text-xs text-black">
+            Select any cell in the table to include or remove an app at that hour.
+          </p>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[#DCD8CE] text-[#64615B]">
-                <th className="px-4 py-2.5 text-left font-mono font-medium">Hour</th>
-                {baseline.warp.map((app) => (
-                  <th key={app.id} className="px-2.5 py-2.5 text-center font-medium whitespace-nowrap">
+              <tr className="text-black">
+                <th className="py-2.5 pr-4 text-left font-bold">Hour</th>
+                {orderedWarp.map((app) => (
+                  <th key={app.id} className="px-2 py-2.5 text-center font-bold whitespace-nowrap">
                     {app.app}
                   </th>
                 ))}
-                <th className="px-4 py-2.5 text-left font-medium">Activity note</th>
+                <th className="py-2.5 pl-4 text-left font-bold">Scheduled activity</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#ECEAE4]">
+            <tbody>
               {Array.from({ length: 24 }, (_, hour) => {
                 const slot = slots.find((s) => s.hour === hour);
                 return (
-                  <tr key={hour} className={slot ? 'bg-[#FBFBF8]' : ''}>
-                    <td className="px-4 py-1.5 font-mono tabular-nums text-[#64615B]">
+                  <tr key={hour}>
+                    <td className="py-1.5 pr-4 tabular-nums text-black">
                       {String(hour).padStart(2, '0')}:00
                     </td>
-                    {baseline.warp.map((app) => {
+                    {orderedWarp.map((app) => {
                       const active = slot?.apps.includes(app.id) ?? false;
                       return (
                         <td key={app.id} className="px-2 py-1 text-center">
@@ -164,19 +162,19 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                             onClick={() => handleToggleSlotApp(hour, app.id)}
                             aria-label={`${templateTab} ${String(hour).padStart(2, '0')}:00 ${app.app}`}
                             aria-pressed={active}
-                            className={`h-6 w-8 border text-[10px] font-mono transition-colors ${
+                            className={`h-6 w-10 border border-[#141414] text-[11px] ${
                               active
-                                ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
-                                : 'border-[#E2DFD7] bg-white text-[#C7C1B5] hover:border-[#9E9A92]'
+                                ? 'bg-[#141414] text-[#E6E3DA] font-bold'
+                                : 'bg-[#E6E3DA] text-[#141414] font-normal hover:bg-[#141414] hover:text-[#E6E3DA]'
                             }`}
                           >
-                            {active ? 'ON' : '·'}
+                            {active ? 'On' : 'Off'}
                           </button>
                         </td>
                       );
                     })}
-                    <td className="px-4 py-1.5 text-[#64615B]">
-                      {slot?.action ?? '—'}
+                    <td className="py-1.5 pl-4 text-black">
+                      {slot?.action ?? 'No scheduled activity.'}
                     </td>
                   </tr>
                 );
@@ -186,24 +184,22 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
         </div>
       </div>
 
-      {/* Special Weekly Events */}
-      <div className="border border-[#DCD8CE] bg-white p-5 space-y-3">
-        <h2 className="font-serif text-xl font-semibold text-[#1A1917]">
-          Weekly Turning-Point Events
-        </h2>
-        <div className="divide-y divide-[#ECEAE4] text-xs">
+      {/* Weekly Events */}
+      <div className="space-y-4">
+        <h3 className="text-lg font-bold text-black">Weekly Events</h3>
+        <div className="space-y-3 text-xs">
           {weft.events.map((ev, idx) => (
-            <div key={idx} className="flex flex-wrap items-baseline justify-between gap-2 py-2.5">
+            <div key={idx} className="flex flex-wrap items-baseline justify-between gap-2 py-1.5">
               <div className="flex items-baseline gap-3">
-                <span className="font-mono tabular-nums font-medium text-[#8C5A2B]">
-                  ◆ {ev.day} {String(ev.hour).padStart(2, '0')}:00
+                <span className="tabular-nums font-bold text-black">
+                  {ev.day} {String(ev.hour).padStart(2, '0')}:00
                 </span>
-                <span className="text-[#1A1917]">{ev.action}</span>
+                <span className="text-black">{ev.action}.</span>
               </div>
-              <span className="font-mono text-[#64615B]">
+              <span className="text-black">
                 {ev.apps
                   .map((id) => baseline.warp.find((w) => w.id === id)?.app ?? id)
-                  .join(' · ')}
+                  .join(', ')}
               </span>
             </div>
           ))}

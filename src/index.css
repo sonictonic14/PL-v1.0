@@ -1,47 +1,34 @@
 @import "tailwindcss";
 
 @theme {
-  --font-serif: "Cormorant Garamond", Georgia, serif;
-  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "IBM Plex Sans", -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 @layer base {
-  html {
-    font-family: var(--font-sans);
-    background-color: #F7F6F2;
-    color: #1A1917;
+  html,
+  body {
+    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    background-color: #e6e3da;
+    color: #141414;
+    font-style: normal;
   }
 
-  h1, h2, .font-editorial {
-    font-family: var(--font-serif);
+  em,
+  i {
+    font-style: normal;
   }
 }
 
-/* Subtle linen grain backdrop for the loom frame */
-.linen-surface {
-  background-color: #FBFBF8;
-  background-image:
-    linear-gradient(to right, rgba(26, 25, 23, 0.025) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(26, 25, 23, 0.025) 1px, transparent 1px);
-  background-size: 16px 16px;
-}
-
-/* Crisp custom scrollbars for archival look */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: transparent;
+  background: #e6e3da;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #D5D1C7;
-  border-radius: 9999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #B5AFA3;
+  background: #141414;
 }

@@ -148,3 +148,85 @@ test('E4: Cut Location for Google Maps from Wednesday keeps Mon-Tue lifted and d
   const wed8Search = afterCloth.rows[56].cells.find((c) => c.appId === 'google_maps' && c.category === 'Search History');
   assert.equal(wed8Search?.lifted, true);
 });
+
+test('app sections follow required display order with Zara before WhatsApp', () => {
+  const cloth = computeCloth(baseline, makeDefaultOptions());
+  assert.deepEqual(
+    cloth.summaries.map((s) => s.appId),
+    ['instagram', 'google_maps', 'spotify', 'zara', 'whatsapp', 'apple_health', 'claude'],
+  );
+});
+
+test('Pattern columns group 67 threads across 15 categories in exact required order', async () => {
+  const { computePatternColumns, PATTERN_CATEGORY_ORDER, formatHour12 } = await import('./engine');
+  const { columns, groups } = computePatternColumns(baseline, false);
+
+  assert.equal(groups.length, 15);
+  assert.deepEqual(
+    groups.map((g) => g.category),
+    [...PATTERN_CATEGORY_ORDER],
+  );
+  assert.equal(columns.length, 67);
+
+  // Message Content group has WhatsApp only, in on_device state
+  const msgGroup = groups.find((g) => g.category === 'Message Content');
+  assert.ok(msgGroup);
+  assert.equal(msgGroup.colCount, 1);
+  const msgCol = columns[msgGroup.startCol];
+  assert.equal(msgCol.appId, 'whatsapp');
+  assert.equal(msgCol.state, 'on_device');
+  assert.equal(msgCol.isHollow, true);
+
+  // Within Location group, order is Instagram, Google Maps, Spotify, WhatsApp, Claude (Zara & Apple Health omitted)
+  const locGroup = groups[0];
+  assert.deepEqual(
+    columns.slice(locGroup.startCol, locGroup.endCol).map((c) => c.appId),
+    ['instagram', 'google_maps', 'spotify', 'whatsapp', 'claude'],
+  );
+
+  // 12-hour formatting
+  assert.equal(formatHour12(0), '12 am');
+  assert.equal(formatHour12(12), '12 pm');
+  assert.equal(formatHour12(18), '6 pm');
+});
+
+test('App data counts are computed strictly from loom_baseline.json and omit tracked when 0', async () => {
+  const { computeAppDataCounts } = await import('./engine');
+  const counts = computeAppDataCounts(baseline, false);
+
+  assert.deepEqual(
+    counts.map((c) => [c.appName, c.countLine]),
+    [
+      ['Instagram', '14 kinds of data, 3 tracked'],
+      ['Google Maps', '13 kinds of data'],
+      ['Spotify', '12 kinds of data, 3 tracked'],
+      ['Zara', '8 kinds of data, 1 tracked'],
+      ['WhatsApp', '11 kinds of data'],
+      ['Apple Health', '1 kind of data'],
+      ['Claude', '8 kinds of data'],
+    ],
+  );
+});
+
+test('Day columns group 67 threads by app in exact order with tracked float apps identified', async () => {
+  const { computeDayAppColumns, APP_COLORS } = await import('./engine');
+  const { columns, appGroups } = computeDayAppColumns(baseline, false);
+
+  assert.equal(columns.length, 67);
+  assert.equal(appGroups.length, 7);
+  assert.deepEqual(
+    appGroups.map((g) => [g.appId, g.colCount, g.hasTracked]),
+    [
+      ['instagram', 14, true],
+      ['google_maps', 13, false],
+      ['spotify', 12, true],
+      ['zara', 8, true],
+      ['whatsapp', 11, false],
+      ['apple_health', 1, false],
+      ['claude', 8, false],
+    ],
+  );
+  assert.equal(APP_COLORS.google_maps, '#C9A514');
+});
+
+

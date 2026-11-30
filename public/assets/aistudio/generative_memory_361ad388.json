@@ -1,0 +1,983 @@
+{
+ "meta": {
+  "name": "Generative Memory",
+  "tagline": "You leave traces. Systems make meaning.",
+  "question": "Who do my apps think I am?",
+  "framework": [
+   "Record",
+   "Infer",
+   "Shape",
+   "Contest"
+  ],
+  "week": "Mon 23 to Sun 29 November 2026",
+  "timezone": "Pacific (San Francisco)",
+  "exported_hour": 162,
+  "hours_note": "hour index 0 = Monday 12 am, 167 = Sunday 11 pm",
+  "privacy": "Counts, dates and companies' own inferences only. No messages, media, names, contacts or IP addresses.",
+  "not_contest": "Marking a guess here does not change Instagram's, Google's or Anthropic's models. Where a real control exists, we link to it."
+ },
+ "evidence_labels": {
+  "recorded": "Present in your own export",
+  "documented": "The company describes this mechanism or purpose",
+  "inferred": "Generative Memory proposes this connection; not confirmed",
+  "observed": "There is evidence this outcome happened to you",
+  "hypothetical": "This outcome could happen; not established"
+ },
+ "mechanisms": [
+  {
+   "id": "ranking",
+   "name": "Ranking",
+   "question": "What are you most likely to engage with?",
+   "changes": "Order of content and search results"
+  },
+  {
+   "id": "recommendation",
+   "name": "Recommendation",
+   "question": "What else might interest you?",
+   "changes": "Content, accounts, places and products suggested"
+  },
+  {
+   "id": "targeting",
+   "name": "Targeting",
+   "question": "What are you likely to respond to or buy?",
+   "changes": "Ads and offers"
+  },
+  {
+   "id": "retention",
+   "name": "Retention",
+   "question": "Are you likely to come back or leave?",
+   "changes": "Reminders and re-engagement prompts"
+  },
+  {
+   "id": "timing",
+   "name": "Timing",
+   "question": "When are you most receptive?",
+   "changes": "When an intervention appears"
+  },
+  {
+   "id": "persuasion",
+   "name": "Persuasion",
+   "question": "Which message might move you?",
+   "changes": "Copy, framing and calls to action"
+  },
+  {
+   "id": "personalisation",
+   "name": "Personalisation",
+   "question": "What are your preferences and style?",
+   "changes": "Interface and generated responses"
+  },
+  {
+   "id": "classification",
+   "name": "Classification",
+   "question": "Which group do you resemble?",
+   "changes": "Segments, eligibility, filters"
+  },
+  {
+   "id": "matching",
+   "name": "Matching",
+   "question": "Which advertisers' lists are you on?",
+   "changes": "Who can reach you"
+  },
+  {
+   "id": "attribution",
+   "name": "Attribution",
+   "question": "Which ad gets credit for what you did?",
+   "changes": "Ad measurement and follow-up ads"
+  }
+ ],
+ "apps": [
+  {
+   "id": "instagram",
+   "name": "Instagram",
+   "memory": "Behavioural memory: what captures your attention",
+   "colour": "#C0717A"
+  },
+  {
+   "id": "maps",
+   "name": "Google Maps",
+   "memory": "Spatial memory: where your life takes place. Mostly cut by you in 2024.",
+   "colour": "#C9A514"
+  },
+  {
+   "id": "claude",
+   "name": "Claude",
+   "memory": "Semantic memory: what you think and write about. This account only, Oct to Nov 2026.",
+   "colour": "#C2703D"
+  }
+ ],
+ "signals": [
+  {
+   "id": "ig_stories",
+   "app": "instagram",
+   "name": "Stories viewed",
+   "hours": {
+    "104": 1,
+    "105": 9,
+    "106": 5,
+    "115": 2,
+    "116": 3,
+    "117": 5,
+    "118": 1,
+    "129": 4,
+    "130": 6,
+    "131": 1,
+    "132": 2,
+    "137": 3,
+    "141": 3,
+    "142": 8,
+    "143": 2,
+    "144": 6,
+    "152": 3,
+    "153": 15,
+    "154": 13,
+    "157": 4,
+    "158": 1,
+    "159": 7,
+    "16": 1,
+    "161": 8,
+    "17": 2,
+    "22": 2,
+    "23": 2,
+    "43": 7,
+    "44": 7,
+    "45": 6,
+    "46": 5,
+    "57": 2,
+    "64": 1,
+    "65": 7,
+    "66": 1,
+    "67": 4,
+    "7": 5,
+    "72": 2,
+    "81": 1,
+    "94": 4
+   }
+  },
+  {
+   "id": "ig_posts",
+   "app": "instagram",
+   "name": "Posts viewed",
+   "hours": {
+    "1": 1,
+    "104": 3,
+    "106": 2,
+    "11": 1,
+    "115": 1,
+    "116": 2,
+    "117": 2,
+    "118": 1,
+    "123": 1,
+    "130": 3,
+    "131": 1,
+    "132": 4,
+    "133": 1,
+    "134": 2,
+    "138": 2,
+    "139": 3,
+    "142": 2,
+    "143": 2,
+    "144": 1,
+    "145": 1,
+    "157": 2,
+    "158": 1,
+    "159": 2,
+    "16": 1,
+    "161": 3,
+    "17": 1,
+    "18": 2,
+    "23": 2,
+    "24": 1,
+    "25": 1,
+    "43": 1,
+    "44": 3,
+    "45": 1,
+    "57": 1,
+    "63": 1,
+    "64": 2,
+    "65": 2,
+    "67": 2,
+    "68": 1,
+    "7": 1,
+    "72": 1,
+    "73": 1,
+    "81": 2,
+    "94": 3,
+    "95": 1
+   }
+  },
+  {
+   "id": "ig_videos",
+   "app": "instagram",
+   "name": "Videos watched",
+   "hours": {
+    "104": 4,
+    "105": 1,
+    "106": 1,
+    "108": 1,
+    "11": 1,
+    "116": 1,
+    "117": 3,
+    "123": 1,
+    "130": 1,
+    "131": 1,
+    "132": 1,
+    "138": 2,
+    "139": 2,
+    "142": 2,
+    "144": 2,
+    "152": 1,
+    "153": 2,
+    "154": 3,
+    "157": 1,
+    "158": 1,
+    "159": 2,
+    "161": 1,
+    "18": 3,
+    "19": 1,
+    "22": 2,
+    "23": 1,
+    "24": 1,
+    "34": 2,
+    "43": 2,
+    "44": 1,
+    "45": 2,
+    "46": 4,
+    "64": 1,
+    "65": 3,
+    "68": 1,
+    "69": 1,
+    "7": 1,
+    "94": 1,
+    "95": 2
+   }
+  },
+  {
+   "id": "ig_likes",
+   "app": "instagram",
+   "name": "Posts liked",
+   "hours": {
+    "104": 1,
+    "105": 1,
+    "106": 4,
+    "116": 3,
+    "117": 1,
+    "132": 2,
+    "138": 1,
+    "142": 1,
+    "154": 1,
+    "157": 1,
+    "159": 2,
+    "44": 1,
+    "94": 2
+   }
+  },
+  {
+   "id": "ig_saves",
+   "app": "instagram",
+   "name": "Posts saved",
+   "hours": {
+    "105": 1,
+    "106": 2,
+    "116": 1,
+    "117": 1,
+    "130": 2,
+    "132": 1,
+    "137": 1,
+    "141": 1,
+    "142": 2,
+    "144": 2,
+    "157": 2,
+    "159": 5,
+    "16": 1,
+    "22": 2,
+    "43": 2,
+    "44": 1,
+    "46": 4,
+    "7": 2
+   }
+  },
+  {
+   "id": "ig_ads",
+   "app": "instagram",
+   "name": "Ads seen",
+   "hours": {
+    "104": 2,
+    "105": 1,
+    "106": 1,
+    "11": 1,
+    "116": 1,
+    "117": 3,
+    "130": 1,
+    "131": 1,
+    "161": 1,
+    "19": 1,
+    "20": 1,
+    "24": 1,
+    "46": 1,
+    "65": 2,
+    "94": 1
+   }
+  },
+  {
+   "id": "ig_logins",
+   "app": "instagram",
+   "name": "Logins",
+   "hours": {
+    "161": 2
+   }
+  },
+  {
+   "id": "cl_messages",
+   "app": "claude",
+   "name": "Messages sent",
+   "hours": {
+    "7": 2,
+    "18": 3,
+    "19": 3,
+    "20": 1,
+    "31": 2,
+    "55": 2,
+    "58": 4,
+    "60": 3,
+    "65": 4,
+    "66": 6,
+    "67": 5,
+    "70": 4,
+    "79": 2,
+    "84": 18,
+    "89": 8,
+    "90": 10,
+    "91": 5,
+    "92": 4,
+    "94": 2,
+    "103": 2,
+    "106": 1,
+    "107": 1,
+    "108": 3,
+    "111": 11,
+    "112": 5,
+    "113": 7,
+    "114": 12,
+    "115": 1,
+    "117": 4,
+    "118": 5,
+    "119": 1,
+    "120": 1,
+    "127": 2,
+    "129": 3,
+    "131": 1,
+    "132": 2,
+    "135": 2,
+    "136": 10,
+    "139": 2,
+    "142": 6,
+    "143": 2,
+    "144": 7,
+    "151": 2,
+    "161": 5,
+    "162": 4
+   }
+  }
+ ],
+ "records_outside_week": [
+  {
+   "id": "r_offmeta",
+   "app": "instagram",
+   "text": "5 companies sent Meta your activity this year: Adobe (page view), Codecademy, Notion (4 events), a cookie shop (add to cart), a theatre (purchase in July)",
+   "evidence": "recorded"
+  },
+  {
+   "id": "r_device",
+   "app": "maps",
+   "text": "A new Samsung phone was added to your Google account on 26 Sep 2026",
+   "evidence": "recorded"
+  },
+  {
+   "id": "r_claude_logins",
+   "app": "claude",
+   "text": "Claude logins: 106 from India until 26 Apr 2026, 9 from the US from 2 Oct 2026",
+   "evidence": "recorded"
+  },
+  {
+   "id": "r_ig_year",
+   "app": "instagram",
+   "text": "1,215 posts liked and 634 saved in 12 months",
+   "evidence": "recorded"
+  }
+ ],
+ "inferences": [
+  {
+   "id": "i01",
+   "app": "instagram",
+   "scope": "within",
+   "made_by": "company",
+   "statement": "You may be interested in robotics and AI, fashion and beauty, art and design, and wellness.",
+   "evidence": "recorded",
+   "mechanisms": [
+    "personalisation",
+    "targeting"
+   ],
+   "fed_by": [
+    [
+     "ig_stories",
+     "inferred"
+    ],
+    [
+     "ig_likes",
+     "inferred"
+    ],
+    [
+     "ig_saves",
+     "inferred"
+    ]
+   ],
+   "outcomes": [
+    [
+     "Meta AI uses these to make answers 'more relevant'",
+     "documented"
+    ],
+    [
+     "Ads on these topics",
+     "hypothetical"
+    ]
+   ],
+   "sensitive": false,
+   "verdict": null,
+   "contest_at_source": "Instagram > Accounts Center > Ad preferences > Ad topics"
+  },
+  {
+   "id": "i02",
+   "app": "instagram",
+   "scope": "within",
+   "made_by": "company",
+   "statement": "You may be single and interested in relationship and dating advice.",
+   "evidence": "recorded",
+   "mechanisms": [
+    "classification",
+    "targeting",
+    "persuasion"
+   ],
+   "fed_by": [
+    [
+     "ig_likes",
+     "inferred"
+    ],
+    [
+     "ig_saves",
+     "inferred"
+    ],
+    [
+     "ig_videos",
+     "inferred"
+    ]
+   ],
+   "outcomes": [
+    [
+     "Used as a category to reach you with ads",
+     "documented"
+    ],
+    [
+     "Emotionally loaded content chosen as a hook",
+     "hypothetical"
+    ]
+   ],
+   "sensitive": true,
+   "verdict": null,
+   "contest_at_source": "Instagram > Accounts Center > Ad preferences"
+  },
+  {
+   "id": "i03",
+   "app": "instagram",
+   "scope": "within",
+   "made_by": "company",
+   "statement": "Your household income is likely in the top 10% of ZIP codes.",
+   "evidence": "recorded",
+   "mechanisms": [
+    "classification",
+    "targeting"
+   ],
+   "fed_by": [
+    [
+     "ig_logins",
+     "inferred"
+    ]
+   ],
+   "outcomes": [
+    [
+     "Used as a category to reach you with ads",
+     "documented"
+    ]
+   ],
+   "sensitive": true,
+   "verdict": null,
+   "contest_at_source": "Instagram > Accounts Center > Ad preferences"
+  },
+  {
+   "id": "i04",
+   "app": "instagram",
+   "scope": "within",
+   "made_by": "company",
+   "statement": "You are most likely based in Albany, California, with interest in 8 places including Meriden, Kansas.",
+   "evidence": "recorded",
+   "mechanisms": [
+    "personalisation",
+    "targeting"
+   ],
+   "fed_by": [
+    [
+     "ig_logins",
+     "documented"
+    ]
+   ],
+   "outcomes": [
+    [
+     "Local content and ads",
+     "documented"
+    ]
+   ],
+   "sensitive": true,
+   "verdict": "wrong",
+   "verdict_note": "No Indian location, though you spent half the year in India (your Claude logins show it)",
+   "contest_at_source": "Instagram > Accounts Center > Your information and permissions"
+  },
+  {
+   "id": "i05",
+   "app": "instagram",
+   "scope": "within",
+   "made_by": "company",
+   "statement": "You recently changed phone or network, and use Wi-Fi.",
+   "evidence": "recorded",
+   "mechanisms": [
+    "classification",
+    "targeting"
+   ],
+   "fed_by": [
+    [
+     "ig_logins",
+     "inferred"
+    ]
+   ],
+   "outcomes": [
+    [
+     "Phone and carrier ads",
+     "hypothetical"
+    ]
+   ],
+   "sensitive": false,
+   "verdict": "matches",
+   "verdict_note": "Consistent with the new Samsung in your Google account (26 Sep)",
+   "contest_at_source": null
+  },
+  {
+   "id": "i06",
+   "app": "instagram",
+   "scope": "within",
+   "made_by": "company",
+   "statement": "You are an engaged shopper interested in food and restaurants.",
+   "evidence": "recorded",
+   "mechanisms": [
+    "classification",
+    "targeting"
+   ],
+   "fed_by": [
+    [
+     "ig_ads",
+     "inferred"
+    ],
+    [
+     "ig_saves",
+     "inferred"
+    ]
+   ],
+   "outcomes": [
+    [
+     "Shopping and restaurant ads",
+     "hypothetical"
+    ]
+   ],
+   "sensitive": false,
+   "verdict": null,
+   "contest_at_source": "Instagram > Accounts Center > Ad preferences"
+  },
+  {
+   "id": "i07",
+   "app": "instagram",
+   "scope": "within",
+   "made_by": "company",
+   "statement": "8,061 advertisers have matched you to their audiences.",
+   "evidence": "recorded",
+   "mechanisms": [
+    "matching"
+   ],
+   "fed_by": [
+    [
+     "ig_ads",
+     "inferred"
+    ]
+   ],
+   "outcomes": [
+    [
+     "They can include or exclude you from their ads",
+     "documented"
+    ]
+   ],
+   "sensitive": false,
+   "verdict": null,
+   "contest_at_source": "Instagram > Accounts Center > Ad preferences > third-party data (you have not opted out)"
+  },
+  {
+   "id": "i08",
+   "app": "instagram",
+   "scope": "within",
+   "made_by": "company",
+   "statement": "Your purchases on other sites can be credited to Instagram ads.",
+   "evidence": "recorded",
+   "mechanisms": [
+    "attribution",
+    "targeting"
+   ],
+   "fed_by": [],
+   "outcomes": [
+    [
+     "Ads that follow up on what you bought or viewed",
+     "hypothetical"
+    ]
+   ],
+   "sensitive": false,
+   "verdict": null,
+   "contest_at_source": "Instagram > Accounts Center > Your activity off Meta technologies"
+  },
+  {
+   "id": "i09",
+   "app": "instagram",
+   "scope": "within",
+   "made_by": "ours",
+   "statement": "Instagram likely ranks your feed from what you watch, like and save.",
+   "evidence": "inferred",
+   "mechanisms": [
+    "ranking",
+    "recommendation"
+   ],
+   "fed_by": [
+    [
+     "ig_stories",
+     "inferred"
+    ],
+    [
+     "ig_posts",
+     "inferred"
+    ],
+    [
+     "ig_videos",
+     "inferred"
+    ],
+    [
+     "ig_likes",
+     "inferred"
+    ],
+    [
+     "ig_saves",
+     "inferred"
+    ]
+   ],
+   "outcomes": [
+    [
+     "What you see first",
+     "hypothetical"
+    ]
+   ],
+   "sensitive": false,
+   "verdict": null,
+   "contest_at_source": null
+  },
+  {
+   "id": "i10",
+   "app": "instagram",
+   "scope": "within",
+   "made_by": "ours",
+   "statement": "Instagram likely estimates whether you will come back tomorrow.",
+   "evidence": "inferred",
+   "mechanisms": [
+    "retention",
+    "timing"
+   ],
+   "fed_by": [
+    [
+     "ig_stories",
+     "inferred"
+    ],
+    [
+     "ig_logins",
+     "inferred"
+    ]
+   ],
+   "outcomes": [
+    [
+     "Notifications timed to pull you back",
+     "hypothetical"
+    ]
+   ],
+   "sensitive": false,
+   "verdict": null,
+   "contest_at_source": null
+  },
+  {
+   "id": "i11",
+   "app": "instagram",
+   "scope": "within",
+   "made_by": "ours",
+   "statement": "Hiding ads and choosing 'see less' (5 times) likely teaches the system what not to show you.",
+   "evidence": "inferred",
+   "mechanisms": [
+    "targeting",
+    "personalisation"
+   ],
+   "fed_by": [
+    [
+     "ig_ads",
+     "inferred"
+    ]
+   ],
+   "outcomes": [
+    [
+     "Fewer ads on those topics",
+     "hypothetical"
+    ]
+   ],
+   "sensitive": false,
+   "verdict": null,
+   "contest_at_source": "You already did this: 5 topic changes in your export"
+  },
+  {
+   "id": "i12",
+   "app": "claude",
+   "scope": "within",
+   "made_by": "ours",
+   "statement": "Your chats may be used to train future models, if 'Help improve Claude' is on.",
+   "evidence": "documented",
+   "mechanisms": [
+    "personalisation"
+   ],
+   "fed_by": [
+    [
+     "cl_messages",
+     "documented"
+    ]
+   ],
+   "outcomes": [
+    [
+     "Chats kept 30 days (off) or up to 5 years (on)",
+     "documented"
+    ]
+   ],
+   "sensitive": false,
+   "verdict": null,
+   "contest_at_source": "Claude > Settings > Privacy > Help improve Claude"
+  },
+  {
+   "id": "i13",
+   "app": "claude",
+   "scope": "within",
+   "made_by": "company",
+   "statement": "Your Claude export contains no guesses about you: no interests, segments or city.",
+   "evidence": "recorded",
+   "mechanisms": [],
+   "fed_by": [
+    [
+     "cl_messages",
+     "recorded"
+    ]
+   ],
+   "outcomes": [
+    [
+     "Nothing disclosed; memory summaries not checked yet",
+     "hypothetical"
+    ]
+   ],
+   "sensitive": false,
+   "verdict": null,
+   "contest_at_source": null
+  },
+  {
+   "id": "x01",
+   "app": null,
+   "scope": "cross",
+   "made_by": "ours",
+   "statement": "You switched phones in late September.",
+   "evidence": "inferred",
+   "mechanisms": [
+    "classification"
+   ],
+   "fed_by": [
+    [
+     "ig_logins",
+     "inferred"
+    ]
+   ],
+   "links": [
+    "r_device",
+    "i05"
+   ],
+   "outcomes": [
+    [
+     "Meta classified you as 'recent device change'",
+     "observed"
+    ]
+   ],
+   "sensitive": false,
+   "verdict": null,
+   "contest_at_source": null
+  },
+  {
+   "id": "x02",
+   "app": null,
+   "scope": "cross",
+   "made_by": "ours",
+   "statement": "You moved from India to the Bay Area between May and October.",
+   "evidence": "inferred",
+   "mechanisms": [
+    "personalisation"
+   ],
+   "fed_by": [
+    [
+     "cl_messages",
+     "inferred"
+    ]
+   ],
+   "links": [
+    "r_claude_logins",
+    "i04"
+   ],
+   "outcomes": [
+    [
+     "Meta knows the new city but not the old country",
+     "observed"
+    ]
+   ],
+   "sensitive": true,
+   "verdict": null,
+   "contest_at_source": null
+  },
+  {
+   "id": "x03",
+   "app": null,
+   "scope": "cross",
+   "made_by": "ours",
+   "statement": "Instagram and your work in Claude compete for the same hours.",
+   "evidence": "inferred",
+   "mechanisms": [
+    "timing",
+    "retention"
+   ],
+   "fed_by": [
+    [
+     "ig_stories",
+     "recorded"
+    ],
+    [
+     "cl_messages",
+     "recorded"
+    ]
+   ],
+   "links": [],
+   "outcomes": [
+    [
+     "In 21 hours this week you used both apps",
+     "observed"
+    ],
+    [
+     "Notifications that land during work sessions",
+     "hypothetical"
+    ]
+   ],
+   "sensitive": false,
+   "verdict": null,
+   "contest_at_source": null,
+   "both_hours": [
+    7,
+    18,
+    19,
+    20,
+    65,
+    66,
+    67,
+    94,
+    106,
+    108,
+    115,
+    117,
+    118,
+    129,
+    131,
+    132,
+    139,
+    142,
+    143,
+    144,
+    161
+   ]
+  }
+ ],
+ "cuts": [
+  {
+   "app": "maps",
+   "date": "2024-04-29",
+   "label": "Location History and Timeline deleted",
+   "by": "you"
+  },
+  {
+   "app": "maps",
+   "date": "2024-05-13",
+   "label": "Auto-delete set to 90 days",
+   "by": "you"
+  },
+  {
+   "app": "maps",
+   "date": "2024-08-01",
+   "label": "Google Opinion Rewards turned off",
+   "by": "you"
+  },
+  {
+   "app": "instagram",
+   "date": "2026",
+   "label": "5 ad topics set to 'see less'; 1 ad hidden",
+   "by": "you"
+  }
+ ],
+ "open_threads": [
+  {
+   "app": "maps",
+   "since": "2022-07-14",
+   "label": "Store visits control still on",
+   "evidence": "recorded"
+  },
+  {
+   "app": "instagram",
+   "since": null,
+   "label": "Third-party data: not opted out",
+   "evidence": "recorded"
+  }
+ ],
+ "corrections_log": [
+  {
+   "date": "2026-11-29",
+   "what": "Instagram times were first read as UTC, 8 hours off",
+   "fix": "Checked against Claude's UTC-labelled times and the export time; treated as local"
+  },
+  {
+   "date": "2026-11-28",
+   "what": "A generated mockup invented data and mislabelled Spotify's tracked data",
+   "fix": "Only code draws the cloth, from data files"
+  },
+  {
+   "date": "2026-11-28",
+   "what": "AI Studio silently skipped a whole styling step",
+   "fix": "Every build is checked against a list"
+  },
+  {
+   "date": "2026-11-28",
+   "what": "Ask Pattern wrote five readings, over the length limit",
+   "fix": "Length and citation rules tested every run"
+  }
+ ]
+}

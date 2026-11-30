@@ -1,14 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Scissors, X } from 'lucide-react';
+import React, { useState } from 'react';
 import type {
   ClothState,
+  CutRule,
+  HealthBridgeMode,
   LoomBaseline,
   PendingCutProposal,
   ReaderMessage,
   SelectedThreadRef,
-  ThreadState,
 } from '../loom/types';
-import { formatRowTime, getRowIndex } from '../loom/engine';
+import { formatRowTime } from '../loom/engine';
 
 interface ReaderFolioProps {
   baseline: LoomBaseline;
@@ -17,24 +17,42 @@ interface ReaderFolioProps {
   isLoading: boolean;
   selectedThread: SelectedThreadRef | null;
   pendingCut: PendingCutProposal | null;
-  showCutPicker: boolean;
-  onCloseCutPicker: () => void;
+  cuts: CutRule[];
+  claudeTraining: boolean;
+  improveHealthAndActivity: boolean;
+  metaAccountsBridge: boolean;
+  healthBridgeMode: HealthBridgeMode;
+  onToggleClaudeTraining: (next: boolean) => void;
+  onChangeHealthBridgeMode: (mode: HealthBridgeMode) => void;
+  onToggleMetaBridge: () => void;
+  onToggleImproveHealth: () => void;
   onStageCut: (appId: string, category: string, fromRow: number) => void;
   onConfirmCut: () => void;
   onCancelCut: () => void;
+  onRemoveCut: (cutId: string) => void;
   onSubmitPrompt: (text: string) => void;
   onClearSelectedThread: () => void;
-  onQuickWeaveFullWeek: () => void;
-  onQuickWeaveInstagramMon: () => void;
 }
 
-const STATE_HUMAN: Record<ThreadState, string> = {
-  tracked: 'Used to track you',
-  linked: 'Linked to you',
-  not_linked: 'Not linked to you',
-  on_device: 'On device / encrypted (hollow)',
-  none: 'Not declared',
-};
+const EXAMPLE_QUESTIONS: readonly string[] = [
+  "Which apps follow me onto other companies' sites?",
+  'Which kind of data do the most apps collect?',
+  'When do my apps overlap the most?',
+];
+
+function renderFormattedText(text: string): React.ReactNode {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-bold text-[#141414]">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
 
 export const ReaderFolio: React.FC<ReaderFolioProps> = ({
   baseline,
@@ -43,39 +61,39 @@ export const ReaderFolio: React.FC<ReaderFolioProps> = ({
   isLoading,
   selectedThread,
   pendingCut,
-  showCutPicker,
-  onCloseCutPicker,
+  cuts,
+  claudeTraining,
+  improveHealthAndActivity,
+  metaAccountsBridge,
+  healthBridgeMode,
+  onToggleClaudeTraining,
+  onChangeHealthBridgeMode,
+  onToggleMetaBridge,
+  onToggleImproveHealth,
   onStageCut,
   onConfirmCut,
   onCancelCut,
+  onRemoveCut,
   onSubmitPrompt,
   onClearSelectedThread,
-  onQuickWeaveFullWeek,
-  onQuickWeaveInstagramMon,
 }) => {
   const [draft, setDraft] = useState('');
-  const [cutAppId, setCutAppId] = useState('google_maps');
-  const [cutCategory, setCutCategory] = useState('Location');
-  const [cutDay, setCutDay] = useState('Wed');
-  const [cutHour, setCutHour] = useState(0);
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (el) {
-      el.scrollTop = el.scrollHeight;
-    }
-  }, [messages, isLoading, pendingCut]);
 
   const selectedDetails = (() => {
     if (!selectedThread) return null;
     const rowObj = cloth.rows[selectedThread.row];
-    const cell = rowObj?.cells.find(
+    const appSpec = baseline.warp.find((w) => w.id === selectedThread.appId);
+    if (!rowObj || !appSpec) return null;
+    const cell = rowObj.cells.find(
       (c) => c.appId === selectedThread.appId && c.category === selectedThread.category,
     );
-    const appSpec = baseline.warp.find((w) => w.id === selectedThread.appId);
-    if (!rowObj || !cell || !appSpec) return null;
-    return { rowObj, cell, appSpec };
+    const activeCutForThread = cuts.find(
+      (c) =>
+        c.appId === selectedThread.appId &&
+        c.category === selectedThread.category &&
+        c.fromRow <= selectedThread.row,
+    );
+    return { rowObj, cell, appSpec, activeCutForThread };
   })();
 
   const handleFormSubmit = (e: React.FormEvent) => {
@@ -86,358 +104,321 @@ export const ReaderFolio: React.FC<ReaderFolioProps> = ({
     onSubmitPrompt(cleaned);
   };
 
-  const handleCutPickerSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const fromRow = getRowIndex(cutDay, cutHour, baseline.weft.days);
-    onStageCut(cutAppId, cutCategory, fromRow);
-  };
+  const showClaudeToggle = selectedDetails?.appSpec.id === 'claude';
+  const showImproveHealthToggle = selectedDetails?.appSpec.id === 'apple_health';
+  const showHealthBridgeToggle =
+    selectedDetails?.appSpec.id === 'apple_health' ||
+    (selectedDetails?.appSpec.id === 'claude' &&
+      selectedThread?.category === 'Health & Fitness');
+  const showMetaBridgeToggle =
+    selectedDetails?.appSpec.id === 'instagram' ||
+    selectedDetails?.appSpec.id === 'whatsapp';
 
   return (
-    <aside
-      aria-label="Reader of the Loom"
-      className="flex h-full min-h-[620px] flex-col border border-[#DCD8CE] bg-[#FFFFFF]"
-    >
-      {/* Folio Header */}
-      <div className="border-b border-[#DCD8CE] bg-[#F4F2EC] px-5 py-3.5">
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 className="font-serif text-xl font-semibold tracking-tight text-[#1A1917]">
-            The Reader
-          </h2>
-          <span className="font-mono text-[11px] text-[#64615B] whitespace-nowrap">
-            App Store privacy labels
-          </span>
-        </div>
-        <p className="mt-0.5 text-xs text-[#64615B]">
-          Reads only what code weaves from the label baseline. Ask a question, tap a thread, or direct the shuttle.
+    <aside aria-label="Ask Pattern" className="flex h-full flex-col justify-between gap-6 text-[#141414]">
+      <div className="flex min-h-0 flex-1 flex-col">
+        <h2 className="font-sans text-[26px] font-semibold leading-tight text-[#141414]">
+          Ask Pattern
+        </h2>
+
+        <p className="mt-3 text-[12.5px] leading-relaxed text-[#3A3832]">
+          Ask what any thread means. Answers come only from the apps&apos; privacy labels and point to the thread they&apos;re about.
         </p>
-      </div>
 
-      {/* Inline Cut Picker (opened from LoomToolbar "Cut thread") */}
-      {showCutPicker && (
-        <form
-          onSubmit={handleCutPickerSubmit}
-          className="border-b border-[#DCD8CE] bg-[#FAF8F4] px-5 py-3.5 space-y-3"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#1A1917]">Stage a thread cut</span>
-            <button
-              type="button"
-              onClick={onCloseCutPicker}
-              aria-label="Close cut thread form"
-              className="text-[#64615B] hover:text-[#1A1917]"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5 text-xs">
-            <label className="flex flex-col gap-1">
-              <span className="text-[#64615B]">App</span>
-              <select
-                value={cutAppId}
-                onChange={(e) => setCutAppId(e.target.value)}
-                className="border border-[#DCD8CE] bg-white px-2 py-1.5 text-[#1A1917]"
-              >
-                {baseline.warp.map((app) => (
-                  <option key={app.id} value={app.id}>
-                    {app.app}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="flex flex-col gap-1">
-              <span className="text-[#64615B]">Category</span>
-              <select
-                value={cutCategory}
-                onChange={(e) => setCutCategory(e.target.value)}
-                className="border border-[#DCD8CE] bg-white px-2 py-1.5 text-[#1A1917]"
-              >
-                {baseline.meta.categories.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="flex flex-col gap-1">
-              <span className="text-[#64615B]">From day</span>
-              <select
-                value={cutDay}
-                onChange={(e) => setCutDay(e.target.value)}
-                className="border border-[#DCD8CE] bg-white px-2 py-1.5 text-[#1A1917]"
-              >
-                {baseline.weft.days.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="flex flex-col gap-1">
-              <span className="text-[#64615B]">From hour</span>
-              <select
-                value={cutHour}
-                onChange={(e) => setCutHour(Number(e.target.value))}
-                className="border border-[#DCD8CE] bg-white px-2 py-1.5 font-mono tabular-nums text-[#1A1917]"
-              >
-                {Array.from({ length: 24 }, (_, h) => (
-                  <option key={h} value={h}>
-                    {String(h).padStart(2, '0')}:00
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={onCloseCutPicker}
-              className="px-3 py-1.5 text-xs text-[#64615B] hover:text-[#1A1917]"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1.5 bg-[#9E2A2B] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#7E2021]"
-            >
-              <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
-              Review cut
-            </button>
-          </div>
-        </form>
-      )}
-
-      {/* Selected Thread Reference Strip */}
-      {selectedDetails && (
-        <div className="border-b border-[#DCD8CE] bg-[#FBFBF8] px-5 py-3 text-xs">
-          <div className="flex items-start justify-between gap-2">
-            <div className="space-y-1 min-w-0">
-              <div className="flex flex-wrap items-center gap-x-2 text-[#1A1917] font-medium">
-                <span>{selectedDetails.appSpec.app}</span>
-                <span className="text-[#9E9A92]" aria-hidden="true">·</span>
-                <span>{selectedDetails.cell.category}</span>
-                <span className="text-[#9E9A92]" aria-hidden="true">·</span>
-                <span className="font-mono tabular-nums">{selectedDetails.rowObj.timeLabel}</span>
+        {/* Optional selected thread inline controls when a user clicks a cell on the pattern */}
+        {selectedDetails && (
+          <div className="mt-4 border-t border-[#C9C5B9] pt-3 space-y-2.5 text-[12px]">
+            <div className="flex items-start justify-between gap-2">
+              <div className="font-bold text-[#141414]">
+                {selectedDetails.appSpec.app}, {selectedThread?.category},{' '}
+                <span className="tabular-nums">{selectedDetails.rowObj.timeLabel}</span>
               </div>
-              <div className="text-[#64615B]">
-                <span>{STATE_HUMAN[selectedDetails.cell.state]}</span>
-                <span className="mx-1.5 text-[#9E9A92]" aria-hidden="true">·</span>
-                <span>
-                  {selectedDetails.cell.wasCut
-                    ? 'Cut (down)'
-                    : selectedDetails.cell.lifted
-                      ? 'Lifted'
-                      : 'Down'}
-                </span>
-                <span className="mx-1.5 text-[#9E9A92]" aria-hidden="true">·</span>
-                <span>source: App Store privacy label</span>
-              </div>
-              {selectedDetails.cell.hollowNote && (
-                <p className="text-[#2D6A4F]">{selectedDetails.cell.hollowNote}</p>
-              )}
-              {selectedDetails.rowObj.actions.length > 0 && (
-                <p className="text-[#64615B] italic">
-                  Activity: {selectedDetails.rowObj.actions.join('; ')}
-                </p>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={onClearSelectedThread}
-              aria-label="Clear selected thread"
-              className="text-[#9E9A92] hover:text-[#1A1917] shrink-0"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
-          {selectedDetails.cell.state !== 'none' && !selectedDetails.cell.wasCut && (
-            <div className="mt-2.5 flex items-center gap-3">
               <button
                 type="button"
-                onClick={() =>
-                  onStageCut(
-                    selectedDetails.appSpec.id,
-                    selectedDetails.cell.category,
-                    selectedDetails.rowObj.row,
-                  )
-                }
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9E2A2B] underline decoration-[#9E2A2B]/40 underline-offset-2 hover:decoration-[#9E2A2B]"
+                onClick={onClearSelectedThread}
+                className="border border-[#141414] bg-transparent px-2 py-0.5 text-[11px] text-[#141414] hover:bg-[#141414] hover:text-[#E6E3DA] shrink-0"
               >
-                <Scissors className="h-3 w-3" aria-hidden="true" />
-                Cut from {selectedDetails.rowObj.timeLabel}
+                Close
               </button>
             </div>
-          )}
-        </div>
-      )}
 
-      {/* Pending Cut Confirmation Banner (Rule 7) */}
-      {pendingCut && (
-        <div
-          role="region"
-          aria-label="Confirm thread cut"
-          className="border-b border-[#DCD8CE] bg-[#FDF7F7] px-5 py-3.5 text-xs space-y-2.5"
-        >
-          <div className="font-semibold text-[#9E2A2B]">
-            Confirm cut: {pendingCut.appName} · {pendingCut.category} from{' '}
-            <span className="font-mono tabular-nums">{pendingCut.fromTimeLabel}</span>
-          </div>
-          <div className="space-y-1 text-[#1A1917] leading-relaxed">
-            <p>
-              <span className="font-medium">Will change:</span> This warp thread stays down from{' '}
-              <span className="font-mono tabular-nums">{pendingCut.fromTimeLabel}</span> onward (
-              <span className="font-mono tabular-nums">{pendingCut.futureSuppressedLifts}</span> scheduled lifts stopped).
-            </p>
-            <p>
-              <span className="font-medium">Will not change:</span> Rows already woven before{' '}
-              <span className="font-mono tabular-nums">{pendingCut.fromTimeLabel}</span> are never erased (
-              <span className="font-mono tabular-nums">{pendingCut.alreadyWovenLifts}</span> prior lifts remain in the cloth).
-            </p>
-          </div>
-          <div className="flex items-center gap-2 pt-1">
-            <button
-              type="button"
-              onClick={onConfirmCut}
-              className="bg-[#9E2A2B] px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#7E2021] whitespace-nowrap"
-            >
-              Confirm cut
-            </button>
-            <button
-              type="button"
-              onClick={onCancelCut}
-              className="border border-[#DCD8CE] bg-white px-3 py-1.5 text-xs font-medium text-[#1A1917] transition-colors hover:bg-[#F4F2EC] whitespace-nowrap"
-            >
-              Keep thread
-            </button>
-          </div>
-        </div>
-      )}
+            {showClaudeToggle && (
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-[#141414]">Claude training retention</span>
+                  <div className="inline-flex" role="group" aria-label="Claude training retention">
+                    <button
+                      type="button"
+                      onClick={() => onToggleClaudeTraining(false)}
+                      aria-pressed={!claudeTraining}
+                      className={`border border-[#141414] px-2.5 py-1 text-[11px] whitespace-nowrap ${
+                        !claudeTraining
+                          ? 'bg-[#141414] text-[#E6E3DA] font-bold'
+                          : 'bg-transparent text-[#141414] hover:bg-[#141414]/10'
+                      }`}
+                    >
+                      Off (30 days)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleClaudeTraining(true)}
+                      aria-pressed={claudeTraining}
+                      className={`-ml-px border border-[#141414] px-2.5 py-1 text-[11px] whitespace-nowrap ${
+                        claudeTraining
+                          ? 'bg-[#141414] text-[#E6E3DA] font-bold'
+                          : 'bg-transparent text-[#141414] hover:bg-[#141414]/10'
+                      }`}
+                    >
+                      On (5 years)
+                    </button>
+                  </div>
+                </div>
+                <p className="text-[11px] leading-snug text-[#3A3832]">
+                  {claudeTraining
+                    ? 'Claude training is on, so conversation threads are retained for up to 5 years.'
+                    : 'Claude training is off, so conversation threads are retained for 30 days unless flagged for feedback or safety review.'}
+                </p>
+              </div>
+            )}
 
-      {/* Conversation Transcript */}
-      <div
-        ref={scrollRef}
-        className="flex-1 overflow-y-auto px-5 py-4 space-y-5 max-h-[580px] lg:max-h-[640px]"
-      >
-        {messages.map((msg, idx) => {
-          const prevUserMsg =
-            msg.isError && idx > 0
-              ? [...messages.slice(0, idx)].reverse().find((m) => m.role === 'user')
-              : undefined;
-          return (
-            <article
-              key={msg.id}
-              className={`space-y-1.5 ${
-                msg.role === 'user' ? 'border-t border-[#ECEAE4] pt-4' : ''
-              }`}
-            >
-              <div className="flex items-center justify-between text-[11px] text-[#64615B]">
-                <span className="font-medium text-[#1A1917]">
-                  {msg.role === 'reader' ? 'Reader' : 'You'}
-                </span>
-                <span className="font-mono tabular-nums">{msg.timestamp}</span>
-              </div>
-              <div
-                className={`text-sm leading-relaxed whitespace-pre-wrap ${
-                  msg.isError
-                    ? 'text-[#9E2A2B]'
-                    : msg.role === 'reader'
-                      ? 'text-[#1A1917]'
-                      : 'text-[#4A4741]'
-                }`}
-              >
-                {msg.text}
-              </div>
-              {msg.isError && prevUserMsg && (
+            {showImproveHealthToggle && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-[#141414]">Improve Health and Activity</span>
                 <button
                   type="button"
-                  disabled={isLoading}
-                  onClick={() => onSubmitPrompt(prevUserMsg.text)}
-                  className="text-xs font-medium text-[#1E3A5F] underline decoration-[#1E3A5F]/40 underline-offset-2 hover:decoration-[#1E3A5F]"
+                  onClick={onToggleImproveHealth}
+                  aria-pressed={improveHealthAndActivity}
+                  className={`border border-[#141414] px-2.5 py-1 text-[11px] whitespace-nowrap ${
+                    improveHealthAndActivity
+                      ? 'bg-[#141414] text-[#E6E3DA] font-bold'
+                      : 'bg-transparent text-[#141414] hover:bg-[#141414]/10'
+                  }`}
                 >
-                  Try again
+                  {improveHealthAndActivity ? 'On' : 'Off'}
                 </button>
-              )}
-            </article>
-          );
-        })}
+              </div>
+            )}
 
-        {/* Quick starter choices while loom stands at Row 0 (Rule 7) */}
-        {cloth.wovenRows === 0 && messages.length <= 2 && !isLoading && (
-          <div className="space-y-2 border-t border-[#ECEAE4] pt-4">
-            <p className="text-xs text-[#64615B]">Begin weaving:</p>
-            <div className="flex flex-wrap gap-2">
+            {showHealthBridgeToggle && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="pattern-health-bridge" className="font-bold text-[#141414]">
+                  Apple Health to Claude bridge
+                </label>
+                <select
+                  id="pattern-health-bridge"
+                  value={healthBridgeMode}
+                  onChange={(e) => onChangeHealthBridgeMode(e.target.value as HealthBridgeMode)}
+                  className="border border-[#141414] bg-[#F0EEE8] px-2 py-1 text-[11px] text-[#141414] focus:outline-2 focus:outline-offset-2 focus:outline-[#141414]"
+                >
+                  <option value="auto">Automatic on Sun 9 pm</option>
+                  <option value="open">Open all week</option>
+                  <option value="closed">Closed</option>
+                </select>
+              </div>
+            )}
+
+            {showMetaBridgeToggle && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-[#141414]">Meta Accounts Center bridge</span>
+                <button
+                  type="button"
+                  onClick={onToggleMetaBridge}
+                  aria-pressed={metaAccountsBridge}
+                  className={`border border-[#141414] px-2.5 py-1 text-[11px] whitespace-nowrap ${
+                    metaAccountsBridge
+                      ? 'bg-[#141414] text-[#E6E3DA] font-bold'
+                      : 'bg-transparent text-[#141414] hover:bg-[#141414]/10'
+                  }`}
+                >
+                  {metaAccountsBridge ? 'Linked' : 'Off'}
+                </button>
+              </div>
+            )}
+
+            {selectedDetails.cell && selectedDetails.cell.state !== 'none' && (
+              <div className="pt-1">
+                {selectedDetails.activeCutForThread ? (
+                  <button
+                    type="button"
+                    onClick={() => onRemoveCut(selectedDetails.activeCutForThread!.id)}
+                    className="border border-[#141414] bg-transparent px-3 py-1 text-[11px] text-[#141414] hover:bg-[#141414] hover:text-[#E6E3DA]"
+                  >
+                    Restore thread
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onStageCut(
+                        selectedDetails.appSpec.id,
+                        selectedDetails.cell!.category,
+                        selectedDetails.rowObj.row,
+                      )
+                    }
+                    className="border border-[#141414] bg-transparent px-3 py-1 text-[11px] text-[#141414] hover:bg-[#141414] hover:text-[#E6E3DA]"
+                  >
+                    Cut from this hour
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Pending cut confirmation */}
+        {pendingCut && (
+          <div
+            role="region"
+            aria-label="Confirm thread cut"
+            className="mt-4 border-t border-[#C9C5B9] pt-3 text-[12px] space-y-2"
+          >
+            <p className="font-bold text-[#141414]">
+              Confirm cutting {pendingCut.appName} {pendingCut.category} from{' '}
+              <span className="tabular-nums">{pendingCut.fromTimeLabel}</span> onward.
+            </p>
+            <p className="leading-snug text-[#3A3832]">
+              Stops {pendingCut.futureSuppressedLifts} future lifts while keeping{' '}
+              {pendingCut.alreadyWovenLifts} earlier woven lifts intact.
+            </p>
+            <div className="flex items-center gap-2 pt-1">
               <button
                 type="button"
-                onClick={onQuickWeaveFullWeek}
-                className="border border-[#1E3A5F] bg-[#1E3A5F] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#162C49]"
+                onClick={onConfirmCut}
+                className="border border-[#141414] bg-[#141414] px-3 py-1 text-[11px] font-bold text-[#E6E3DA] hover:bg-[#3A3832]"
               >
-                Weave full week (168 rows)
+                Confirm cut
               </button>
               <button
                 type="button"
-                onClick={onQuickWeaveInstagramMon}
-                className="border border-[#DCD8CE] bg-[#FBFBF8] px-3 py-1.5 text-xs font-medium text-[#1A1917] transition-colors hover:bg-[#EFECE4]"
+                onClick={onCancelCut}
+                className="border border-[#141414] bg-transparent px-3 py-1 text-[11px] text-[#141414] hover:bg-[#141414]/10"
               >
-                Weave Instagram only for Monday
+                Keep thread
               </button>
             </div>
           </div>
         )}
 
-        {isLoading && (
-          <div className="border-t border-[#ECEAE4] pt-4 text-xs text-[#64615B]" role="status">
-            Reading the cloth…
+        {/* Active confirmed cuts */}
+        {cuts.length > 0 && (
+          <div className="mt-3 border-t border-[#C9C5B9] pt-2.5 text-[11.5px] space-y-1.5">
+            {cuts.map((cut) => {
+              const appName = baseline.warp.find((w) => w.id === cut.appId)?.app ?? cut.appId;
+              const timeLabel = formatRowTime(cut.fromRow, baseline.weft.days).timeLabel;
+              return (
+                <div key={cut.id} className="flex items-center justify-between gap-2">
+                  <span className="text-[#3A3832]">
+                    {appName} {cut.category} cut from <span className="tabular-nums">{timeLabel}</span>.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveCut(cut.id)}
+                    className="border border-[#141414] px-2 py-0.5 text-[11px] text-[#141414] hover:bg-[#141414] hover:text-[#E6E3DA] shrink-0"
+                  >
+                    Restore
+                  </button>
+                </div>
+              );
+            })}
           </div>
         )}
+
+        {/* Example reading before anyone asks; replaced by conversation once a question is asked */}
+        <div className="mt-5 flex-1 min-h-[160px] space-y-4">
+          {messages.length === 0 && !isLoading ? (
+            <div className="space-y-3">
+              <div className="text-[11px] text-[#3A3832]">Example reading</div>
+              <p className="text-[12.5px] leading-relaxed text-[#141414]">
+                This cloth reads as someone who starts the day on Instagram and ends it on Spotify (Instagram 7 am and Spotify 11 pm, every weekday).
+              </p>
+              <p className="text-[12.5px] leading-relaxed text-[#141414]">
+                Five apps take Location. On Monday, four of them do so before noon (Instagram, Google Maps, Spotify, Claude).
+              </p>
+            </div>
+          ) : (
+            messages.map((msg, idx) => {
+              const prevUserMsg =
+                msg.isError && idx > 0
+                  ? [...messages.slice(0, idx)].reverse().find((m) => m.role === 'user')
+                  : undefined;
+              return (
+                <article
+                  key={msg.id}
+                  className={`space-y-1 ${idx > 0 ? 'border-t border-[#C9C5B9] pt-3' : ''}`}
+                >
+                  {msg.role === 'user' && (
+                    <div className="text-[11.5px] font-bold text-[#141414]">You asked</div>
+                  )}
+                  <div
+                    className={`text-[12.5px] leading-relaxed whitespace-pre-wrap ${
+                      msg.role === 'user' ? 'text-[#3A3832]' : 'text-[#141414]'
+                    }`}
+                  >
+                    {msg.role === 'reader' ? renderFormattedText(msg.text) : msg.text}
+                  </div>
+                  {msg.isError && prevUserMsg && (
+                    <button
+                      type="button"
+                      disabled={isLoading}
+                      onClick={() => onSubmitPrompt(prevUserMsg.text)}
+                      className="mt-1 border border-[#141414] bg-transparent px-3 py-1 text-[11px] text-[#141414] hover:bg-[#141414] hover:text-[#E6E3DA]"
+                    >
+                      Try again
+                    </button>
+                  )}
+                </article>
+              );
+            })
+          )}
+
+          {isLoading && (
+            <p className="text-[12.5px] text-[#3A3832]" role="status">
+              Reading the privacy labels now.
+            </p>
+          )}
+        </div>
       </div>
 
-      {/* Natural-language Reader Composer */}
-      <form
-        onSubmit={handleFormSubmit}
-        className="border-t border-[#DCD8CE] bg-[#FBFBF8] p-3.5"
-      >
-        <label htmlFor="reader-prompt-input" className="sr-only">
-          Ask the Reader or direct the loom
-        </label>
-        <div className="flex items-end gap-2">
-          <textarea
-            id="reader-prompt-input"
-            rows={2}
+      {/* Bottom example questions + Ask input (always visible from the start) */}
+      <div className="space-y-3 pt-2">
+        <div className="space-y-2">
+          <div className="text-[12px] text-[#3A3832]">Try an example</div>
+          <div className="flex flex-col gap-2">
+            {EXAMPLE_QUESTIONS.map((question) => (
+              <button
+                key={question}
+                type="button"
+                disabled={isLoading}
+                onClick={() => onSubmitPrompt(question)}
+                className="w-full border border-[#141414] bg-transparent px-3 py-2 text-left text-[12px] leading-snug text-[#141414] hover:bg-[#141414] hover:text-[#E6E3DA] disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#141414]"
+              >
+                {question}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <form onSubmit={handleFormSubmit} className="flex items-stretch">
+          <label htmlFor="pattern-question-input" className="sr-only">
+            Ask about any app or hour
+          </label>
+          <input
+            id="pattern-question-input"
+            type="text"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                handleFormSubmit(e);
-              }
-            }}
-            placeholder="Ask about a thread, cut a category, or weave a day…"
-            className="flex-1 resize-none border border-[#DCD8CE] bg-white px-3 py-2 text-sm text-[#1A1917] placeholder:text-[#9E9A92] focus:border-[#1E3A5F] focus:outline-none"
+            placeholder="Ask about any app or hour"
+            className="min-w-0 flex-1 border border-[#141414] bg-[#F0EEE8] px-3 py-2 text-[12px] text-[#141414] placeholder:text-[#3A3832]/70 focus:outline-2 focus:outline-offset-2 focus:outline-[#141414]"
           />
           <button
             type="submit"
-            disabled={isLoading || !draft.trim()}
-            aria-label="Send to Reader"
-            className="inline-flex h-10 w-10 items-center justify-center bg-[#1A1917] text-white transition-colors hover:bg-[#1E3A5F] disabled:opacity-35 shrink-0"
+            disabled={isLoading}
+            className="-ml-px border border-[#141414] bg-[#141414] px-4 py-2 text-[12.5px] font-bold text-[#E6E3DA] hover:bg-[#3A3832] disabled:opacity-50 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#141414]"
           >
-            <ArrowUp className="h-4 w-4" aria-hidden="true" />
+            Ask
           </button>
-        </div>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64615B]">
-          <span>
-            Try: “Is Instagram spying through my microphone?” or “Which app is the worst?”
-          </span>
-          <span className="font-mono tabular-nums">
-            {cloth.wovenRows > 0
-              ? `Cloth edge: ${formatRowTime(cloth.wovenRows - 1, baseline.weft.days).timeLabel}`
-              : 'Row 0 / 168'}
-          </span>
-        </div>
-      </form>
+        </form>
+      </div>
     </aside>
   );
 };
