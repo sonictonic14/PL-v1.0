@@ -8,7 +8,7 @@ interface ErrorBoundaryState {
   message: string;
 }
 
-class PatternErrorBoundary extends React.Component<
+class AppErrorBoundary extends React.Component<
   { children: React.ReactNode },
   ErrorBoundaryState
 > {
@@ -25,7 +25,7 @@ class PatternErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: Error) {
-    console.error('[Pattern UI Error]', error);
+    console.error('[Generative Memory UI Error]', error);
   }
 
   render() {
@@ -33,7 +33,7 @@ class PatternErrorBoundary extends React.Component<
       return (
         <div className="min-h-screen flex items-center justify-center p-8 bg-[#E6E3DA] text-[#141414]">
           <div className="max-w-md space-y-4">
-            <h1 className="font-sans text-2xl font-normal text-[#141414]">Pattern</h1>
+            <h1 className="font-sans text-2xl font-normal text-[#141414]">Generative Memory</h1>
             <p className="text-sm leading-relaxed text-[#3A3832]">{this.state.message}</p>
             <button
               type="button"
@@ -50,8 +50,11 @@ class PatternErrorBoundary extends React.Component<
   }
 }
 
-createRoot(document.getElementById('root')!).render(
-  <PatternErrorBoundary>
-    <App />
-  </PatternErrorBoundary>,
-);
+const rootEl = document.getElementById('root');
+if (rootEl) {
+  createRoot(rootEl).render(
+    <AppErrorBoundary>
+      <App />
+    </AppErrorBoundary>,
+  );
+}

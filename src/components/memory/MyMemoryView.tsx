@@ -25,11 +25,15 @@ const VERDICTS_STORAGE_KEY = 'gm_verdicts_v1';
 const SETTINGS_STORAGE_KEY = 'gm_settings_changed_v1';
 const DEFAULT_SELECTED_BLOCK_ID = 'i10'; // "Come-back odds"
 
-function readLocalJson<T>(key: string, fallback: T): T {
+function readLocalJson<T extends Record<string, unknown>>(key: string, fallback: T): T {
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return fallback;
-    return JSON.parse(raw) as T;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return fallback;
+    }
+    return parsed as T;
   } catch {
     return fallback;
   }
